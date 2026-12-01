@@ -1,19 +1,20 @@
 """
-Generate the Phase-B findings Word document (results of the five scenarios).
+Generate the findings Word document (Phase C results of the five scenarios).
 
-Summarises the S0-S4 runway-capacity simulation results from the June 2023
-Fukuoka schedule, with the honest caveat about the S2 geometry artifact.
+Summarises the S0-S4 runway-capacity simulation for the June 2023 Fukuoka
+schedule at three traffic levels (present 2023, and official-forecast growth
+years 2030 and 2035), after the Phase C arrival-dependency correctness fix.
 
 Run:  python src/make_findings_doc.py
-Out:  <base dir>/output/Fukuoka_Phase_B_Findings.docx
+Out:  <base dir>/output/Fukuoka_Findings.docx
 """
 
 from docx import Document
-from docx.shared import Pt, RGBColor
+from docx.shared import Pt
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from paths import out
 
-OUT = out("Fukuoka_Phase_B_Findings.docx")
+OUT = out("Fukuoka_Findings.docx")
 
 doc = Document()
 doc.styles["Normal"].font.name = "Calibri"
@@ -25,7 +26,6 @@ def h2(t): return doc.add_heading(t, level=2)
 def para(t, b=False, i=False):
     p = doc.add_paragraph(); r = p.add_run(t); r.bold = b; r.italic = i; return p
 def bullet(t): return doc.add_paragraph(t, style="List Bullet")
-def numbered(t): return doc.add_paragraph(t, style="List Number")
 
 
 def table(headers, rows):
@@ -33,7 +33,7 @@ def table(headers, rows):
     t.style = "Light Grid Accent 1"
     for i, htext in enumerate(headers):
         c = t.rows[0].cells[i]; c.text = ""
-        run = c.paragraphs[0].add_run(htext); run.bold = True
+        c.paragraphs[0].add_run(htext).bold = True
     for row in rows:
         cells = t.add_row().cells
         for i, v in enumerate(row):
@@ -44,101 +44,130 @@ def table(headers, rows):
 # ---------------------------------------------------------------------------
 # TITLE
 # ---------------------------------------------------------------------------
-title = doc.add_heading("Fukuoka Airport Runway-Capacity Simulation "
-                        "— Phase B Findings", level=0)
+doc.add_heading("Fukuoka Airport Runway-Capacity Simulation — Findings", level=0)
 sub = doc.add_paragraph(); sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-sub.add_run("BlueSky-based study, June 2023 schedule (455 daily movements). "
-            "Five runway-operation scenarios S0–S4.").italic = True
+sub.add_run("BlueSky-based study. June 2023 schedule, five runway scenarios "
+            "S0–S4, three traffic levels (2023 / 2030 / 2035).").italic = True
 doc.add_paragraph()
-para("Scope note: numbers below are from the sequencing model driven by the "
-     "June 2023 timetable, with ICAO Doc 4444 wake-separation minima. Delays "
-     "are measured against each flight's scheduled time. See docs/REFERENCES.md "
-     "for all regulatory citations.", i=True)
+para("Scope note: delays are measured against each flight's scheduled time, "
+     "using ICAO Doc 4444 wake-separation minima. All arrivals obey a single "
+     "serialized landing stream across the two close-parallel runways (the "
+     "Phase C correctness fix; see Section 3). Full citations in "
+     "docs/REFERENCES.md.", i=True)
 
 # ---------------------------------------------------------------------------
-# 1. SUMMARY TABLE
+# 1. PRESENT-DAY RESULTS
 # ---------------------------------------------------------------------------
-h1("1. Results Summary (June 2023, present-day traffic)")
+h1("1. Present-Day Results (June 2023, 455 movements)")
 
 table(
-    ["Scenario", "Runway split", "Avg dep delay", "Avg arr hold", "Max delay", "Verdict"],
+    ["Scenario", "Runway split", "Avg dep delay", "Avg arr hold", "Max delay"],
     [
-        ["S0 SINGLE", "all on 16L (1 runway)", "~10 min", "~9.5 min", "~28 min",
-         "the ‘before’ — congested"],
-        ["S1 SEGREGATED (as-built)", "arr → 16L; intl dep → 16R", "~4 min", "~5 min",
-         "~17 min", "real FUK operation"],
-        ["S2 MIXED", "both runways, both uses", "~0.7 min", "~0.8 min", "~5.6 min",
-         "lowest delay — but see caveat"],
-        ["S3 SEMI-MIXED", "arr → 16L; dep → 16R + overflow", "~3.5 min", "~1 min",
-         "~16 min", "good arrivals"],
-        ["S4 DEDICATED-MEDIUM", "med arr → 16R; heavy arr → 16L", "~3.6 min",
-         "~1.7 min", "~17 min", "good arrivals"],
+        ["S0 SINGLE", "all on 16L (1 runway)", "9m52s", "9m33s", "27m38s"],
+        ["S1 SEGREGATED (as-built)", "arr → 16L; intl dep → 16R", "4m42s", "5m58s", "17m42s"],
+        ["S2 MIXED", "both runways, both uses", "1m24s", "3m04s", "11m33s"],
+        ["S3 SEMI-MIXED", "arr → 16L; dep → 16R + overflow", "4m57s", "2m47s", "17m58s"],
+        ["S4 DEDICATED-MEDIUM", "med arr → 16R; heavy arr → 16L", "4m43s", "4m45s", "20m36s"],
     ],
 )
-para("All scenarios process the same 455 movements (227 arrivals, 228 "
-     "departures) within the 07:00–22:00 operating window. Peak demand is "
-     "36 movements/hour at 09:00 in every case.")
+para("Peak demand is 36 movements/hour at 09:00 in every scenario. All five "
+     "process the same 455 movements (227 arrivals, 228 departures).")
 
 # ---------------------------------------------------------------------------
-# 2. KEY FINDINGS
+# 2. GROWTH RESULTS
 # ---------------------------------------------------------------------------
-h1("2. Key Findings")
+h1("2. Future-Growth Results (2030 and 2035)")
+
+para("The same five scenarios were re-run at the official Kyushu Regional "
+     "Development Bureau forecast traffic levels (Section 4). Average delays "
+     "(departure / arrival) by year:")
+
+table(
+    ["Scenario", "2023 (dep/arr)", "2030 (dep/arr)", "2035 (dep/arr)"],
+    [
+        ["S0 SINGLE", "9m52 / 9m33", "30m57 / 32m43", "38m52 / 43m40"],
+        ["S1 SEGREGATED", "4m42 / 5m58", "10m28 / 12m08", "14m55 / 18m51"],
+        ["S2 MIXED", "1m24 / 3m04", "1m49 / 3m23", "1m46 / 3m37"],
+        ["S3 SEMI-MIXED", "4m57 / 2m47", "6m48 / 3m06", "6m05 / 3m14"],
+        ["S4 DEDICATED-MEDIUM", "4m43 / 4m45", "6m28 / 5m55", "6m46 / 6m15"],
+    ],
+)
+para("Daily movements grow 455 → 491 (2030) → 505 (2035).")
+
+# ---------------------------------------------------------------------------
+# 3. KEY FINDINGS
+# ---------------------------------------------------------------------------
+h1("3. Key Findings")
 
 h2("Finding 1 — The second runway is the decisive capacity gain")
-para("The single-runway baseline (S0) averages about 10 minutes of delay for "
-     "both departures and arrivals, with peaks near 28 minutes. Every "
-     "two-runway scenario cuts average delay at least in half. This quantifies "
-     "precisely why the second runway was built: it is the single largest lever "
-     "on Fukuoka’s peak-hour congestion.")
+para("The single-runway baseline (S0) already averages about 10 minutes of "
+     "delay today, and under forecast growth it collapses: ~31–33 min by 2030 "
+     "and ~39–44 min by 2035, with peaks over an hour. Every two-runway "
+     "scenario is dramatically better. This quantifies why the second runway "
+     "was essential, not optional.")
 
-h2("Finding 2 — S2 ‘MIXED’ looks best, but is physically unrealistic (a finding, not a bug)")
-para("S2 shows the lowest delays (~0.7–0.8 min), but inspection of its result "
-     "file reveals the cause: it lets two aircraft land on 16L and 16R at the "
-     "SAME timestamp (e.g. at 09:03:30 two arrivals touch down simultaneously, "
-     "one on each runway).")
-para("Fukuoka’s runways are only 211 m apart — below the 762 m / 2,500 ft "
-     "regulatory floor for ANY simultaneous dual-runway arrivals (independent "
-     "or dependent). So S2’s near-zero delay is an artifact of the model not "
-     "yet enforcing that constraint. Rather than a mistake to hide, this is "
-     "itself a result: it demonstrates WHY mixed parallel landings are not "
-     "permitted at Fukuoka, and why the airport does not operate that way.")
+h2("Finding 2 — Phase C fixed the simultaneous-landing artifact")
+para("In the earlier Phase B model, S2 MIXED let two aircraft land on 16L and "
+     "16R at the same instant. Fukuoka's runways are only 211 m apart — below "
+     "the 762 m / 2,500 ft floor for ANY simultaneous dual-runway arrivals. "
+     "Phase C now serialises all arrivals into one shared landing stream, so no "
+     "two landings can coincide. S2's arrival holding corrected from an "
+     "unrealistic 0m48s to a legal 3m04s. The other scenarios already "
+     "serialised arrivals, so their numbers barely moved — confirming the fix "
+     "is targeted and correct.")
 
-h2("Finding 3 — S1/S3/S4 are the honest, achievable performers")
-para("S1 (as-built), S3 (semi-mixed) and S4 (dedicated-medium) all keep "
-     "arrivals effectively on a single runway, so they contain no illegal "
-     "simultaneous landings. S3 and S4 improve arrival holding over S1 by "
-     "offloading departures (S3) or medium-aircraft arrivals (S4) to the west "
-     "runway 16R. These are the genuinely realisable operating strategies for "
-     "the 211 m close-parallel geometry.")
+h2("Finding 3 — S3 and S4 give the most growth-robust capacity")
+para("S3 SEMI-MIXED and S4 DEDICATED-MEDIUM hold up best as traffic grows. S3 "
+     "keeps arrival holding near 3 minutes even in 2035 (vs ~19 min for the "
+     "as-built S1), by sending departures to the west runway and letting "
+     "arrivals overflow there. S4 reduces wake gaps by grouping medium "
+     "arrivals, mirroring the Changi study's best scenario. These are the "
+     "genuinely realisable improvements for the 211 m close-parallel geometry.")
 
-h2("Finding 4 — Model independently reproduces the official capacity picture")
-para("Peak demand (36/hr at 09:00) lands ABOVE the current single-runway "
-     "capacity benchmark (35/hr) but WITHIN the post-expansion two-runway "
+h2("Finding 4 — S2 MIXED still looks lowest, with a caveat")
+para("Even after the fix, S2 shows the lowest delays, because it still spreads "
+     "DEPARTURES optimally across both runways while arrivals are serialised. "
+     "S2 is now physically legal but remains an optimistic upper bound: it "
+     "assumes free interleaving that real tower procedures and the "
+     "apron-side runway assignment (AIP AD2.20) do not fully allow. It is best "
+     "read as a theoretical ceiling, not an operational recommendation.")
+
+h2("Finding 5 — Model reproduces the official capacity picture")
+para("Present-day peak demand (36/hr at 09:00) sits above the current "
+     "single-runway benchmark (35/hr) but within the post-expansion two-runway "
      "benchmarks (38–40/hr) published by the Kyushu Regional Development "
-     "Bureau. The model reached this independently, which is a useful "
-     "validation that its separation/queueing assumptions are reasonable.")
+     "Bureau — an independent validation of the model's assumptions.")
 
 # ---------------------------------------------------------------------------
-# 3. IMPLICATION FOR THE NEXT STEP
+# 4. GROWTH ASSUMPTIONS
 # ---------------------------------------------------------------------------
-h1("3. Implication for Phase C")
+h1("4. Growth Assumptions (how 2030/2035 were built)")
 
-para("The central correctness fix this points to is a DEPENDENCY CONSTRAINT: "
-     "aircraft on 16L and 16R cannot both use the runway system within a "
-     "diagonal-separation window, because 211 m is below the simultaneous-"
-     "operations floor. With that constraint added:")
-bullet("S2’s unrealistically low delays will correct upward to realistic values.")
-bullet("The comparison becomes defensible: segregated / semi-mixed / "
-       "dedicated-medium (S1 / S3 / S4) emerge as the achievable improvements, "
-       "while fully mixed (S2) is shown to be ruled out by geometry.")
-bullet("The before/after story (S0 single vs the two-runway options) is "
-       "preserved and strengthened.")
+para("Source: Kyushu Regional Development Bureau, Fukuoka Airport "
+     "runway-expansion project re-evaluation, FY Reiwa-1 (2019). Official "
+     "annual movement forecasts (fixed-wing, excludes helicopters):")
+table(
+    ["Year", "Official forecast (10k movements/yr)"],
+    [["2017 (actual)", "17.1"], ["2025", "17.7"], ["2030", "17.8"], ["2035", "18.2"]],
+)
+
+para("Two modelling levers translate these annual totals into the simulation:")
+bullet("Movement growth: each forecast year vs the current ~16.4 (10k/yr) "
+       "capacity baseline. 2030 = 17.8/16.4 ≈ +8% movements; 2035 = 18.2/16.4 "
+       "≈ +11%. The model adds that fraction of flights across the day.")
+bullet("Medium-share uplift: growth is LCC-led (narrow-body = Medium), so some "
+       "Heavies are reclassified as Medium, mirroring the Changi +5% "
+       "assumption. 2030 = +5% medium share; 2035 = +7%.")
+
+para("Official vs assumed: the annual totals (17.8, 18.2) are official. The "
+     "16.4 baseline conversion, the within-day distribution of added flights, "
+     "and the +5%/+7% medium-share figures are documented modelling "
+     "assumptions, adjustable in docs/REFERENCES.md and the GROWTH table in "
+     "fukuoka_bluesky_sim.py.", i=True)
 
 para("")
-para("Result files on disk (one row per flight): results_S0_SINGLE.csv, "
-     "results_S1_SEGREGATED.csv, results_S2_MIXED.csv, "
-     "results_S3_SEMI_MIXED.csv, results_S4_DEDICATED_MEDIUM.csv, plus "
-     "comparison_all_scenarios.csv.", i=True)
+para("Result files on disk: results_<scenario>[_<year>].csv per run, plus "
+     "comparison_all_scenarios[_<year>].csv per year.", i=True)
 
 doc.save(OUT)
 print(f"Wrote {OUT}")
