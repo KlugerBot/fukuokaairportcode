@@ -7,11 +7,12 @@ Changi-style capacity metrics, and runs the scenario in a headless BlueSky
 simulation for grounding. Optionally writes the per-flight result back to CSV.
 
 HOW TO RUN (VSCode):
-    pip install bluesky-simulator==1.1.1
-    python fukuoka_bluesky_sim.py                 # scenario S1, print metrics
-    python fukuoka_bluesky_sim.py --scenario S0   # single-runway baseline
-    python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
-    python fukuoka_bluesky_sim.py --save          # also write results CSV
+    You only need TWO files in one folder: this script + fukuoka_flights.csv
+        pip install bluesky-simulator==1.1.1
+        python fukuoka_bluesky_sim.py                 # scenario S1, print metrics
+        python fukuoka_bluesky_sim.py --scenario S0_SINGLE   # single-runway baseline
+        python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
+        python fukuoka_bluesky_sim.py --save          # also write results CSV
 
 Scenarios:
     S0_SINGLE            one runway, all traffic (pre-2025 baseline)
@@ -40,7 +41,12 @@ BASE_DIR = (
 if not os.path.isdir(BASE_DIR):                       # portable fallback for non-Windows
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))
 
-INPUT_CSV = os.path.join(BASE_DIR, "fukuoka_flights.csv")   # produced by export_flights_csv.py
+# Find the flight data CSV. Look in BASE_DIR first, then next to this script
+# (so "sim + csv in the same folder" just works anywhere).
+_HERE = os.path.dirname(os.path.abspath(__file__))
+INPUT_CSV = os.path.join(BASE_DIR, "fukuoka_flights.csv")
+if not os.path.isfile(INPUT_CSV):
+    INPUT_CSV = os.path.join(_HERE, "fukuoka_flights.csv")   # fallback: beside the script
 
 # BlueSky wants a writable working dir under $HOME; force it inside BASE_DIR so
 # it never tries to write to a read-only location (harmless on your own machine).

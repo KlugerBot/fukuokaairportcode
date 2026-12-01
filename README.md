@@ -1,98 +1,95 @@
-# Fukuoka Airport (RJFF) Runway-Capacity Study
+# Fukuoka Airport (RJFF) Runway-Capacity Simulation
 
-A BlueSky-based replication and extension of Tee & Zhong (2018),
-*"Modelling and simulation studies of the runway capacity of Changi Airport"*,
-applied to **Fukuoka Airport** with its new dual close-parallel runway
-configuration (effective 20 March 2025).
+A BlueSky-based study of Fukuoka Airport's dual close-parallel runway capacity,
+replicating Tee & Zhong (2018) *"Modelling and simulation studies of the runway
+capacity of Changi Airport"*.
 
-See `docs/REFERENCES.md` for all regulatory/technical sources and
-`output/Fukuoka_Runway_Capacity_Study.docx` for the full write-up.
+---
 
-## Setup (VSCode)
+## Quick start — you only need TWO files
+
+To run the simulation on your own laptop, you need just:
+
+```
+fukuoka_bluesky_sim.py     <- the simulation
+fukuoka_flights.csv        <- the flight data (already in this repo)
+```
+
+Put them in the same folder, then:
 
 ```bash
-python -m venv .venv
-# Windows: .venv\Scripts\activate   |   macOS/Linux: source .venv/bin/activate
-pip install -r requirements.txt
+pip install bluesky-simulator==1.1.1
+python fukuoka_bluesky_sim.py            # scenario S1, prints capacity metrics
+python fukuoka_bluesky_sim.py --bluesky  # also runs the headless BlueSky sim
 ```
 
-## Output location (base directory)
+That's the whole simulation. Nothing else is required to run it.
 
-All generated files (CSV, XLSX, DOCX, SCN) are written under a base directory
-resolved by `src/paths.py`, in this order:
-
-1. The `AIRPORT_PROJECT_DIR` environment variable, if set.
-2. The Windows thesis directory hard-coded in `paths.py:BASE_DIR_DEFAULT`
-   (`D:\...\Airport Project`), if it exists on disk.
-3. Otherwise, the repository root (portable fallback — used on Colab/CI).
-
-Artefacts land in `<base>/output/`. To point it elsewhere without editing code:
-
-```powershell
-# Windows PowerShell
-$env:AIRPORT_PROJECT_DIR = "D:\path\to\Airport Project"
-```
-```bash
-# macOS/Linux
-export AIRPORT_PROJECT_DIR="/path/to/Airport Project"
-```
-
-## Run
+### Options
 
 ```bash
-cd src
-
-# Build the combined schedule CSV (flight list + hourly movements)
-python make_csv.py
-
-# Build the Excel workbook of ALL flights (All/Domestic/International/Hourly sheets)
-python make_xlsx.py
-
-# Generate the Word presentation document
-python make_presentation_doc.py
-
-# Run scenario S1 (SEGREGATED, as-built) — capacity model + metrics + .scn
-python run_S1.py
-
-# Same, and also fast-forward the scenario in a headless BlueSky sim
-python run_S1.py --bluesky
+python fukuoka_bluesky_sim.py --scenario S0_SINGLE           # single-runway baseline
+python fukuoka_bluesky_sim.py --scenario S1_SEGREGATED       # as-built (default)
+python fukuoka_bluesky_sim.py --scenario S2_MIXED            # both runways mixed
+python fukuoka_bluesky_sim.py --scenario S3_SEMI_MIXED       # arrivals + overflow
+python fukuoka_bluesky_sim.py --scenario S4_DEDICATED_MEDIUM # medium-arrival runway
+python fukuoka_bluesky_sim.py --bluesky                      # run headless BlueSky
+python fukuoka_bluesky_sim.py --save                         # write results_<scenario>.csv
 ```
 
-To watch a scenario in the BlueSky GUI (optional, local only):
-`bluesky` then load `output/S1_SEGREGATED.scn`.
+### Output location
 
-## Project layout
+Outputs (`.scn` scenario file, and `results_*.csv` with `--save`) are written to
+your base directory, set at the top of `fukuoka_bluesky_sim.py`:
 
+```python
+BASE_DIR = r"D:\...\Airport Project"   # your Windows thesis folder
 ```
-src/
-  config.py              # sourced constants (geometry, wake separation, ROT, benchmarks)
-  flight_data.py         # June 2023 FUK timetable (domestic + international)
-  aircraft_types.py      # fleet-based wake-category classifier (Medium/Heavy)
-  build_movements.py     # timetable -> Movement objects (+ future-growth lever)
-  runway_model.py        # capacity sequencer: wake sep, runway policies, metrics
-  bluesky_scenario.py    # Movement list -> BlueSky .scn file
-  bluesky_runner.py      # deterministic headless .scn executor
-  run_S1.py              # Phase B: run scenario S1 end to end
-  make_csv.py            # -> output/fukuoka_schedule_june2023.csv
-  make_presentation_doc.py  # -> output/Fukuoka_Runway_Capacity_Study.docx
-docs/
-  REFERENCES.md          # ICAO/FAA/AIP citations, 211 m spacing derivation
-  aip_extract_*.txt      # AIP AD2.12 and AD2.20 extracts
-output/                  # generated CSV, .docx, .scn
+
+If that folder exists it is used automatically; otherwise outputs land next to
+the script. The CSV is read from the same base dir, falling back to the folder
+beside the script.
+
+---
+
+## Regenerating the flight data (optional)
+
+`fukuoka_flights.csv` is already committed, so you normally never touch this.
+If you want to rebuild it from the raw timetable:
+
+```bash
+python export_flights_csv.py     # needs src/flight_data.py + src/aircraft_types.py
 ```
+
+| To rebuild the CSV you need | Why |
+|-----------------------------|-----|
+| `export_flights_csv.py`     | the exporter |
+| `src/flight_data.py`        | the transcribed June 2023 timetable |
+| `src/aircraft_types.py`     | the fleet-based wake-category classifier |
+
+---
 
 ## Scenarios
 
 | Name | Changi origin | Runway operation |
 |------|---------------|------------------|
-| S0_SINGLE            | pre-2025 baseline | one runway, all traffic |
-| S1_SEGREGATED        | 1a | arrivals -> 16L; west (intl) deps -> 16R |
-| S2_MIXED             | 1b | both runways mixed (experimental) |
-| S3_SEMI_MIXED        | 2c | arrivals -> 16L; 16R = deps + overflow arr |
-| S4_DEDICATED_MEDIUM  | 2f (dependent) | 16R dedicated to Medium arrivals |
+| S0_SINGLE           | pre-2025 baseline | one runway, all traffic |
+| S1_SEGREGATED       | 1a | arrivals -> 16L; west (intl) deps -> 16R |
+| S2_MIXED            | 1b | both runways mixed (experimental) |
+| S3_SEMI_MIXED       | 2c | arrivals -> 16L; 16R = deps + overflow arr |
+| S4_DEDICATED_MEDIUM | 2f (dependent) | 16R dedicated to Medium arrivals |
 
 Independent-runway scenarios (Changi 2d/2e) are **excluded**: the 211 m runway
-spacing is below the regulatory floor for simultaneous dual-runway arrivals.
+spacing is below the regulatory floor (762 m) for simultaneous dual-runway
+arrivals. See `docs/REFERENCES.md` for all ICAO/FAA/AIP citations.
 
-Currently implemented and validated: **S1** (Phase B). S0/S2/S3/S4 reuse the
-same engine via their runway policies in `runway_model.py` (Phase C).
+---
+
+## What else is in this repo (reference material, not needed to run the sim)
+
+- `docs/` — regulatory references and AIP extracts
+- `output/` — pre-built study artefacts (Word document, Excel workbook, CSV)
+- `src/` — the earlier modular version of the study and the data/doc generators
+
+The single file `fukuoka_bluesky_sim.py` replaces the whole `src/run_S1.py`
+module chain; you do not need any `src/` file to run the simulation.
