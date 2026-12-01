@@ -1,0 +1,304 @@
+"""
+Fukuoka Airport (RJFF) runway-capacity simulation - SINGLE FILE.
+
+Reads the flight CSV, sequences every movement onto the two parallel runways
+under a chosen operating policy (respecting ICAO wake separation), reports
+Changi-style capacity metrics, and runs the scenario in a headless BlueSky
+simulation for grounding. Optionally writes the per-flight result back to CSV.
+
+HOW TO RUN (VSCode):
+    pip install bluesky-simulator==1.1.1
+    python fukuoka_bluesky_sim.py                 # scenario S1, print metrics
+    python fukuoka_bluesky_sim.py --scenario S0   # single-runway baseline
+    python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
+    python fukuoka_bluesky_sim.py --save          # also write results CSV
+
+Scenarios:
+    S0_SINGLE            one runway, all traffic (pre-2025 baseline)
+    S1_SEGREGATED        arrivals->16L; intl(west) deps->16R   [default, as-built]
+    S2_MIXED             both runways mixed (experimental)
+    S3_SEMI_MIXED        arrivals->16L; 16R = deps + overflow arrivals
+    S4_DEDICATED_MEDIUM  16R dedicated to Medium arrivals
+
+References: ICAO Doc 4444 Ch.8 Table 8-1 (wake); AIP RJFF AD2.12/AD2.20; 211 m
+spacing < 762 m => no simultaneous dual-runway arrivals.
+"""
+
+import os
+import csv
+import sys
+import math
+import argparse
+
+# ============================================================================
+# 0. BASE DIRECTORY  (where the input CSV lives and outputs are written)
+# ============================================================================
+BASE_DIR = (
+    r"D:\OneDrive\Ilham Fahreza\0. KOBEUni\1. International Transportation Lab"
+    r"\1. Thesis and Research\1. PhD Dissertation\1. Code\Airport Project"
+)
+if not os.path.isdir(BASE_DIR):                       # portable fallback for non-Windows
+    BASE_DIR = os.path.dirname(os.path.abspath(__file__))
+
+INPUT_CSV = os.path.join(BASE_DIR, "fukuoka_flights.csv")   # produced by export_flights_csv.py
+
+# BlueSky wants a writable working dir under $HOME; force it inside BASE_DIR so
+# it never tries to write to a read-only location (harmless on your own machine).
+os.environ["HOME"] = BASE_DIR
+os.environ["USERPROFILE"] = BASE_DIR                  # Windows equivalent of HOME
+
+# ============================================================================
+# 1. CONSTANTS  (sourced; see docs/REFERENCES.md)
+# ============================================================================
+RWY_HEADING = 150.24                                  # runway "16" true bearing (deg)
+RWY_EAST = "16L"                                      # 2800 m, east, original
+RWY_WEST = "16R"                                      # 2500 m, west, new (211 m away)
+THR = {                                               # threshold coords (AIP AD2.12)
+    "16L": (33.59692, 130.44319),
+    "16R": (33.59597, 130.44122),
+}
+OP_START_S = 7 * 3600                                 # 07:00 JST (AIP AD2.20 curfew)
+OP_END_S = 22 * 3600                                  # 22:00 JST
+
+# ICAO Doc 4444 Ch.8 Table 8-1: in-trail wake separation DISTANCE (NM).
+WAKE_SEP_NM = {("H", "H"): 4.0, ("H", "M"): 5.0, ("H", "L"): 6.0, ("M", "L"): 5.0}
+BASE_SEP_NM = 3.0                                     # baseline TMA radar separation
+APPROACH_SPEED_KT = {"H": 150, "M": 140, "L": 120}   # final-approach ground speed
+ROT_S = 60                                            # runway occupancy time (arr or dep)
+DEP_SEP_S = {("H", "H"): 120, ("H", "M"): 120, ("M", "H"): 90, ("M", "M"): 90}
+DEP_SEP_DEFAULT_S = 90
+BENCHMARK_HR = {"current": 35, "taxiway": 38, "two_runway": 40}   # official FUK figures
+
+# ============================================================================
+# 2. DATA: read the flight CSV into simple dict rows
+# ============================================================================
+def load_flights(path):
+    """Read the CSV; return list of dicts with sched_sec added; keep op-window only."""
+    flights = []
+    with open(path, newline="", encoding="utf-8") as fh:
+        for r in csv.DictReader(fh):
+            h, m = r["fuk_time"].split(":")
+            sched = int(h) * 3600 + int(m) * 60        # seconds since midnight
+            if not (OP_START_S <= sched <= OP_END_S):  # inside 07:00-22:00 only
+                continue
+            r["sched_sec"] = sched
+            r["actual_sec"] = None
+            r["runway"] = None
+            r["delay_s"] = 0.0
+            flights.append(r)
+    return flights
+
+# ============================================================================
+# 3. SEPARATION HELPERS
+# ============================================================================
+def arrival_gap_s(lead_wake, follow_wake):
+    """Min time gap between two successive ARRIVALS on one runway (wake-driven)."""
+    dist = WAKE_SEP_NM.get((lead_wake, follow_wake), BASE_SEP_NM)   # NM required
+    t = dist / APPROACH_SPEED_KT[follow_wake] * 3600.0             # NM/(NM/h)->s
+    return max(t, ROT_S)                                           # runway must clear too
+
+def departure_gap_s(lead_wake, follow_wake):
+    """Min time gap between two successive DEPARTURES on one runway."""
+    return DEP_SEP_S.get((lead_wake, follow_wake), DEP_SEP_DEFAULT_S)
+
+# ============================================================================
+# 4. RUNWAY (tracks when it's next free and who used it last)
+# ============================================================================
+class Runway:
+    def __init__(self, name):
+        self.name = name
+        self.free_at = 0.0          # earliest time runway is available (s)
+        self.last_wake = None       # wake cat of previous mover
+        self.last_kind = None       # DEP/ARR of previous mover
+
+    def earliest(self, f):
+        """Earliest time this runway can take flight f (gap + free + scheduled)."""
+        if self.last_wake is None:
+            gap = 0.0                                               # idle so far
+        elif f["movement"] == "ARR" and self.last_kind == "ARR":
+            gap = arrival_gap_s(self.last_wake, f["wake"])          # wake in-trail
+        elif f["movement"] == "DEP" and self.last_kind == "DEP":
+            gap = departure_gap_s(self.last_wake, f["wake"])        # dep time sep
+        else:
+            gap = 0.0                                               # arr<->dep: only ROT (in free_at)
+        return max(self.free_at + gap, f["sched_sec"])
+
+    def assign(self, f, t):
+        """Commit flight f to this runway at time t."""
+        f["runway"] = self.name
+        f["actual_sec"] = t
+        f["delay_s"] = t - f["sched_sec"]
+        self.free_at = t + ROT_S                                   # busy for ROT
+        self.last_wake = f["wake"]
+        self.last_kind = f["movement"]
+
+# ============================================================================
+# 5. RUNWAY-ASSIGNMENT POLICIES  (one per scenario)
+# ============================================================================
+def pol_single(f, rwys):            return RWY_EAST                # S0: everything east
+def pol_mixed(f, rwys):             return None                    # S2: earliest-available
+def pol_segregated(f, rwys):                                      # S1 (AIP as-built)
+    if f["movement"] == "ARR": return RWY_EAST                     #   all arrivals east
+    return RWY_EAST if f["sector"] == "DOM" else RWY_WEST          #   deps by apron side
+def pol_semi_mixed(f, rwys):                                      # S3
+    if f["movement"] == "DEP": return RWY_WEST                     #   all deps west
+    e = rwys[RWY_EAST].earliest(f); w = rwys[RWY_WEST].earliest(f)
+    return RWY_WEST if w + 1 < e else RWY_EAST                     #   arr overflow to west
+def pol_dedicated_medium(f, rwys):                               # S4
+    if f["movement"] == "ARR":
+        return RWY_WEST if f["wake"] == "M" else RWY_EAST          #   mediums west, heavies east
+    return RWY_EAST                                                #   deps east
+
+POLICIES = {
+    "S0_SINGLE": pol_single, "S1_SEGREGATED": pol_segregated,
+    "S2_MIXED": pol_mixed, "S3_SEMI_MIXED": pol_semi_mixed,
+    "S4_DEDICATED_MEDIUM": pol_dedicated_medium,
+}
+
+# ============================================================================
+# 6. SEQUENCER  (first-come-first-served through the chosen policy)
+# ============================================================================
+def sequence(flights, scenario):
+    single = (scenario == "S0_SINGLE")
+    rwys = {RWY_EAST: Runway(RWY_EAST)}
+    if not single:
+        rwys[RWY_WEST] = Runway(RWY_WEST)
+    policy = POLICIES[scenario]
+    for f in sorted(flights, key=lambda x: x["sched_sec"]):
+        choice = policy(f, rwys)
+        if choice is None:                                         # S2: earliest-available
+            choice = min(rwys, key=lambda r: rwys[r].earliest(f))
+        elif choice not in rwys:                                   # single-rwy fallback
+            choice = RWY_EAST
+        rwys[choice].assign(f, rwys[choice].earliest(f))
+    return rwys
+
+# ============================================================================
+# 7. METRICS  (Changi-style: delay, holding, demand vs throughput)
+# ============================================================================
+def report(flights, rwys, scenario):
+    arr = [f for f in flights if f["movement"] == "ARR"]
+    dep = [f for f in flights if f["movement"] == "DEP"]
+    avg = lambda xs: sum(xs) / len(xs) if xs else 0.0
+    demand, served = {}, {}
+    for f in flights:
+        demand[f["sched_sec"] // 3600] = demand.get(f["sched_sec"] // 3600, 0) + 1
+        served[int(f["actual_sec"] // 3600)] = served.get(int(f["actual_sec"] // 3600), 0) + 1
+    peak_dem_hr = max(demand, key=demand.get)
+    load = {n: sum(1 for f in flights if f["runway"] == n) for n in rwys}
+
+    mins = lambda s: f"{int(s)//60}m{int(s)%60:02d}s"
+    print("=" * 60)
+    print(f"  SCENARIO: {scenario}")
+    print("=" * 60)
+    print(f"Total movements   : {len(flights)} (ARR {len(arr)}, DEP {len(dep)})")
+    print(f"Runway load       : {load}")
+    print(f"Avg departure delay : {mins(avg([f['delay_s'] for f in dep]))}")
+    print(f"Avg arrival holding : {mins(avg([f['delay_s'] for f in arr]))}")
+    print(f"Max departure delay : {mins(max([f['delay_s'] for f in dep], default=0))}")
+    print(f"Max arrival holding : {mins(max([f['delay_s'] for f in arr], default=0))}")
+    print(f"Peak DEMAND hour  : {peak_dem_hr:02d}:00 with {demand[peak_dem_hr]} movements")
+    print("\nHour | demand | served")
+    for hh in sorted(set(demand) | set(served)):
+        print(f"  {hh:02d}:00 | {demand.get(hh,0):4d}  | {served.get(hh,0):4d}  {'#'*served.get(hh,0)}")
+    print("\nPeak demand vs official benchmarks:")
+    for k, v in BENCHMARK_HR.items():
+        print(f"  {demand[peak_dem_hr]}/hr vs {k} ({v}/hr): "
+              f"{'within' if demand[peak_dem_hr] <= v else 'ABOVE'}")
+
+# ============================================================================
+# 8. BLUESKY SCENARIO (.scn) GENERATION + HEADLESS RUN
+# ============================================================================
+def _scn_time(s):
+    s = int(s); return f"{(s//3600)%24:02d}:{(s%3600)//60:02d}:{s%60:02d}.00"
+
+def _point_on_final(lat, lon, dist_nm, brg):
+    """A point dist_nm before the threshold along the approach course."""
+    recip = math.radians((brg + 180) % 360); d = dist_nm / 3440.065
+    la, lo = math.radians(lat), math.radians(lon)
+    la2 = math.asin(math.sin(la)*math.cos(d) + math.cos(la)*math.sin(d)*math.cos(recip))
+    lo2 = lo + math.atan2(math.sin(recip)*math.sin(d)*math.cos(la),
+                          math.cos(d) - math.sin(la)*math.sin(la2))
+    return math.degrees(la2), math.degrees(lo2)
+
+def write_scn(flights, path):
+    """Write a native BlueSky .scn: one CRE per flight at its sequenced time."""
+    lines = ["# Fukuoka runway-capacity scenario (times JST)", "00:00:00.00>DT 1"]
+    for f in sorted(flights, key=lambda x: x["actual_sec"]):
+        t = _scn_time(f["actual_sec"])
+        tlat, tlon = THR.get(f["runway"], THR[RWY_EAST])
+        typ = "B789" if f["wake"] == "H" else "B738"            # type by wake cat
+        if f["movement"] == "ARR":
+            la, lo = _point_on_final(tlat, tlon, 15.0, RWY_HEADING)   # 15 NM final
+            lines += [f"{t}>CRE {f['flight_no']} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.0f} 5000 180",
+                      f"{t}>DEST {f['flight_no']} {tlat:.5f} {tlon:.5f}"]
+        else:
+            lines += [f"{t}>CRE {f['flight_no']} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.0f} 0 0",
+                      f"{t}>SPD {f['flight_no']} 250", f"{t}>ALT {f['flight_no']} 10000"]
+    with open(path, "w") as fh:
+        fh.write("\n".join(lines) + "\n")
+    return path
+
+def run_bluesky(scn_path, step_dt=5):
+    """Execute the .scn headlessly by injecting timed commands (VSCode/Colab-safe)."""
+    import re
+    import bluesky as bs
+    bs.init(mode="sim", detached=True)                          # headless, no GUI
+    from bluesky import stack, sim, traf
+    stack.stack("OP"); stack.stack(f"DT {step_dt}")
+    pat = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?>(.*)$")
+    cmds = []
+    for line in open(scn_path):
+        m = pat.match(line.strip())
+        if m:
+            h, mn, s, c = m.groups()
+            cmds.append((int(h)*3600 + int(mn)*60 + int(s), c))
+    cmds.sort()
+    i = 0; peak = 0; t = 0; end = cmds[-1][0] + 300
+    while t <= end:
+        while i < len(cmds) and cmds[i][0] <= t:
+            stack.stack(cmds[i][1]); i += 1
+        sim.step(); peak = max(peak, traf.ntraf); t += step_dt
+    print(f"[BlueSky] injected {len(cmds)} commands; peak concurrent aircraft {peak}")
+
+# ============================================================================
+# 9. OPTIONAL: write per-flight results back to CSV
+# ============================================================================
+def save_results(flights, scenario):
+    path = os.path.join(BASE_DIR, f"results_{scenario}.csv")
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["flight_no", "movement", "sector", "wake",
+                    "runway", "sched", "actual", "delay_s"])
+        for f in sorted(flights, key=lambda x: x["actual_sec"]):
+            w.writerow([f["flight_no"], f["movement"], f["sector"], f["wake"],
+                        f["runway"], _scn_time(f["sched_sec"]),
+                        _scn_time(f["actual_sec"]), int(f["delay_s"])])
+    print(f"Results written: {path}")
+
+# ============================================================================
+# 10. MAIN
+# ============================================================================
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--scenario", default="S1_SEGREGATED", choices=list(POLICIES))
+    ap.add_argument("--bluesky", action="store_true", help="also run headless BlueSky")
+    ap.add_argument("--save", action="store_true", help="write per-flight results CSV")
+    args = ap.parse_args()
+
+    flights = load_flights(INPUT_CSV)                            # 1. read data
+    rwys = sequence(flights, args.scenario)                      # 2. sequence
+    report(flights, rwys, args.scenario)                        # 3. metrics
+
+    scn = os.path.join(BASE_DIR, f"{args.scenario}.scn")        # 4. scenario file
+    write_scn(flights, scn)
+    print(f"\nBlueSky scenario written: {scn}")
+
+    if args.bluesky:                                            # 5. optional sim run
+        run_bluesky(scn)
+    if args.save:                                               # 6. optional results csv
+        save_results(flights, args.scenario)
+
+
+if __name__ == "__main__":
+    main()
