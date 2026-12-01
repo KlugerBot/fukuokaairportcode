@@ -293,27 +293,80 @@ def save_results(flights, scenario):
     print(f"Results written: {path}")
 
 # ============================================================================
+# 9b. SUMMARY ACROSS SCENARIOS (the before/after comparison)
+# ============================================================================
+def write_comparison(all_metrics):
+    """Write one comparison CSV: one row per scenario, key metrics side by side."""
+    path = os.path.join(BASE_DIR, "comparison_all_scenarios.csv")
+    with open(path, "w", newline="", encoding="utf-8") as fh:
+        w = csv.writer(fh)
+        w.writerow(["scenario", "total", "arrivals", "departures",
+                    "avg_dep_delay_s", "avg_arr_hold_s",
+                    "max_dep_delay_s", "max_arr_hold_s",
+                    "peak_demand_hour", "peak_demand_count", "runway_load"])
+        for m in all_metrics:
+            w.writerow([m["scenario"], m["total"], m["arr"], m["dep"],
+                        round(m["avg_dep"]), round(m["avg_arr"]),
+                        round(m["max_dep"]), round(m["max_arr"]),
+                        f"{m['peak_hr']:02d}:00", m["peak_cnt"], m["load"]])
+    print(f"\nComparison summary written: {path}")
+
+
+def collect_metrics(flights, rwys, scenario):
+    """Pull the headline numbers for the comparison CSV."""
+    arr = [f for f in flights if f["movement"] == "ARR"]
+    dep = [f for f in flights if f["movement"] == "DEP"]
+    avg = lambda xs: sum(xs) / len(xs) if xs else 0.0
+    demand = {}
+    for f in flights:
+        demand[f["sched_sec"] // 3600] = demand.get(f["sched_sec"] // 3600, 0) + 1
+    peak_hr = max(demand, key=demand.get)
+    return {
+        "scenario": scenario, "total": len(flights), "arr": len(arr), "dep": len(dep),
+        "avg_dep": avg([f["delay_s"] for f in dep]),
+        "avg_arr": avg([f["delay_s"] for f in arr]),
+        "max_dep": max([f["delay_s"] for f in dep], default=0),
+        "max_arr": max([f["delay_s"] for f in arr], default=0),
+        "peak_hr": peak_hr, "peak_cnt": demand[peak_hr],
+        "load": {n: sum(1 for f in flights if f["runway"] == n) for n in rwys},
+    }
+
+
+def run_one(scenario, do_bluesky=False, do_save=False):
+    """Run a single scenario: sequence, report, write .scn, optional sim/save."""
+    flights = load_flights(INPUT_CSV)                           # fresh data each run
+    rwys = sequence(flights, scenario)
+    report(flights, rwys, scenario)
+    scn = os.path.join(BASE_DIR, f"{scenario}.scn")
+    write_scn(flights, scn)
+    print(f"\nBlueSky scenario written: {scn}")
+    if do_bluesky:
+        run_bluesky(scn)
+    if do_save:
+        save_results(flights, scenario)
+    return collect_metrics(flights, rwys, scenario)
+
+# ============================================================================
 # 10. MAIN
 # ============================================================================
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", default="S1_SEGREGATED", choices=list(POLICIES))
+    ap.add_argument("--all", action="store_true",
+                    help="run EVERY scenario, save each + a comparison CSV")
     ap.add_argument("--bluesky", action="store_true", help="also run headless BlueSky")
     ap.add_argument("--save", action="store_true", help="write per-flight results CSV")
     args = ap.parse_args()
 
-    flights = load_flights(INPUT_CSV)                            # 1. read data
-    rwys = sequence(flights, args.scenario)                      # 2. sequence
-    report(flights, rwys, args.scenario)                        # 3. metrics
-
-    scn = os.path.join(BASE_DIR, f"{args.scenario}.scn")        # 4. scenario file
-    write_scn(flights, scn)
-    print(f"\nBlueSky scenario written: {scn}")
-
-    if args.bluesky:                                            # 5. optional sim run
-        run_bluesky(scn)
-    if args.save:                                               # 6. optional results csv
-        save_results(flights, args.scenario)
+    if args.all:
+        # run all five scenarios, save each result, then the comparison summary
+        all_metrics = []
+        for sc in POLICIES:                                     # S0..S4 in order
+            all_metrics.append(run_one(sc, do_bluesky=args.bluesky, do_save=True))
+            print()                                             # blank line between runs
+        write_comparison(all_metrics)
+    else:
+        run_one(args.scenario, do_bluesky=args.bluesky, do_save=args.save)
 
 
 if __name__ == "__main__":
