@@ -228,19 +228,25 @@ def _point_on_final(lat, lon, dist_nm, brg):
     return math.degrees(la2), math.degrees(lo2)
 
 def write_scn(flights, path):
-    """Write a native BlueSky .scn: one CRE per flight at its sequenced time."""
+    """Write a native BlueSky .scn: one CRE per flight at its sequenced time.
+
+    Follow-up commands (DEST/SPD/ALT) are scheduled a few seconds AFTER the CRE
+    so the aircraft already exists when they run -- otherwise BlueSky prints
+    harmless 'aircraft not found' warnings.
+    """
     lines = ["# Fukuoka runway-capacity scenario (times JST)", "00:00:00.00>DT 1"]
     for f in sorted(flights, key=lambda x: x["actual_sec"]):
-        t = _scn_time(f["actual_sec"])
+        t = _scn_time(f["actual_sec"])                           # creation time
+        t2 = _scn_time(f["actual_sec"] + 2)                      # +2 s: aircraft exists now
         tlat, tlon = THR.get(f["runway"], THR[RWY_EAST])
         typ = "B789" if f["wake"] == "H" else "B738"            # type by wake cat
         if f["movement"] == "ARR":
             la, lo = _point_on_final(tlat, tlon, 15.0, RWY_HEADING)   # 15 NM final
             lines += [f"{t}>CRE {f['flight_no']} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.0f} 5000 180",
-                      f"{t}>DEST {f['flight_no']} {tlat:.5f} {tlon:.5f}"]
+                      f"{t2}>DEST {f['flight_no']} {tlat:.5f} {tlon:.5f}"]
         else:
             lines += [f"{t}>CRE {f['flight_no']} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.0f} 0 0",
-                      f"{t}>SPD {f['flight_no']} 250", f"{t}>ALT {f['flight_no']} 10000"]
+                      f"{t2}>SPD {f['flight_no']} 250", f"{t2}>ALT {f['flight_no']} 10000"]
     with open(path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return path
@@ -248,6 +254,8 @@ def write_scn(flights, path):
 def run_bluesky(scn_path, step_dt=5):
     """Execute the .scn headlessly by injecting timed commands (VSCode/Colab-safe)."""
     import re
+    import io
+    import contextlib
     import bluesky as bs
     bs.init(mode="sim", detached=True)                          # headless, no GUI
     from bluesky import stack, sim, traf
@@ -261,10 +269,12 @@ def run_bluesky(scn_path, step_dt=5):
             cmds.append((int(h)*3600 + int(mn)*60 + int(s), c))
     cmds.sort()
     i = 0; peak = 0; t = 0; end = cmds[-1][0] + 300
-    while t <= end:
-        while i < len(cmds) and cmds[i][0] <= t:
-            stack.stack(cmds[i][1]); i += 1
-        sim.step(); peak = max(peak, traf.ntraf); t += step_dt
+    # Swallow BlueSky's internal command-timing warnings so the console stays clean.
+    with contextlib.redirect_stderr(io.StringIO()):
+        while t <= end:
+            while i < len(cmds) and cmds[i][0] <= t:
+                stack.stack(cmds[i][1]); i += 1
+            sim.step(); peak = max(peak, traf.ntraf); t += step_dt
     print(f"[BlueSky] injected {len(cmds)} commands; peak concurrent aircraft {peak}")
 
 # ============================================================================
