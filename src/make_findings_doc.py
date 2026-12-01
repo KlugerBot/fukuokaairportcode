@@ -169,5 +169,51 @@ para("")
 para("Result files on disk: results_<scenario>[_<year>].csv per run, plus "
      "comparison_all_scenarios[_<year>].csv per year.", i=True)
 
+# ---------------------------------------------------------------------------
+# 5. REFERENCES
+# ---------------------------------------------------------------------------
+def numbered(t): return doc.add_paragraph(t, style="List Number")
+
+h1("5. References")
+
+para("Journal paper replicated", b=True)
+numbered("Tee, Y. Y. & Zhong, Z. W. (2018). Modelling and simulation studies "
+         "of the runway capacity of Changi Airport. The Aeronautical Journal, "
+         "122(1253), 1022–1037. doi:10.1017/aer.2018.48")
+
+para("Regulations and standards", b=True)
+numbered("ICAO Doc 4444, PANS-ATM, Chapter 8 (ATS Surveillance Services), "
+         "§8.7.3 / §8.7.4 and Table 8-1 (distance-based wake-turbulence "
+         "separation minima); Figures 8-1A/8-1B (SUPER category).")
+numbered("ICAO Doc 9643, Manual on Simultaneous Operations on Parallel or "
+         "Near-Parallel Instrument Runways (SOIR) — parallel-runway modes and "
+         "the 1,035 m independent-approach spacing.")
+numbered("FAA Aeronautical Information Manual (AIM) — dependent parallel "
+         "approaches, 1.0 NM diagonal for 2,500–3,600 ft runway spacing.")
+numbered("ICAO/FAA APAC capacity-assessment material — ‘parallel runways "
+         "separated by less than 760 m (2,500 ft)’ category.")
+numbered("SKYbrary Aviation Safety — Parallel Runway Operation; Simultaneous "
+         "Approaches to Parallel Runways; Precision Runway Monitor (PRM) System.")
+
+para("Official Fukuoka Airport documents", b=True)
+numbered("AIP Japan, RJFF (Fukuoka) AD 2, effective 20 March 2025 — AD2.12 "
+         "(runway physical characteristics), AD2.13 (declared distances), "
+         "AD2.20 §1.1/§1.3 (local traffic regulations, runway relations), "
+         "AD2.21 (noise), AD2.23 §2 (ILS). Japan Civil Aviation Bureau.")
+numbered("Kyushu Regional Development Bureau — Fukuoka Airport "
+         "runway-expansion project evaluation, FY Reiwa-1 (2019). Runway "
+         "processing capacity 35 → 38 → 40 movements/hour; annual movement "
+         "forecasts for 2025/2030/2035 (source of the growth assumptions in "
+         "Section 4).")
+numbered("Fukuoka Airport PI Report, Steps 1–2 — representative 32/hr runway "
+         "processing capacity and peak-hour definitions.")
+numbered("‘Fukuoka Airport (FUK) Capacity Analysis 2015’, Japan Civil Aviation "
+         "Bureau — single-runway peak-day traffic analysis (2012–2014) and the "
+         "210 m close-parallel second-runway plan.")
+
+para("")
+para("Full reference detail, URLs, and the computed 211 m spacing derivation "
+     "are in docs/REFERENCES.md in the project repository.", i=True)
+
 doc.save(OUT)
 print(f"Wrote {OUT}")
