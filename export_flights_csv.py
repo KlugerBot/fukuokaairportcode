@@ -18,6 +18,12 @@ if not os.path.isdir(BASE_DIR):
     BASE_DIR = os.path.dirname(os.path.abspath(__file__))   # portable fallback
 OUT_CSV = os.path.join(BASE_DIR, "fukuoka_flights.csv")
 
+# the timetable + classifier live in src/ -- add it to the import path so this
+# script runs from anywhere (repo root, base dir, etc.) without cd'ing into src
+import sys
+_HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.join(_HERE, "src"))
+
 from flight_data import build_flights           # the transcribed June 2023 timetable
 from aircraft_types import assign_type          # fleet-based wake classifier
 
