@@ -240,24 +240,40 @@ table(
     [
         ["S0 — SINGLE", "pre-2025 baseline", "One runway (16/34), all traffic. The ‘before’."],
         ["S1 — SEGREGATED (as-built)", "1a", "AIP reality: arrivals→16L/34R; west deps→16R/34L."],
-        ["S2 — MIXED", "1b", "Both runways mixed (experimental; expected to be weaker)."],
+        ["S2A — MIXED (apron relaxed)", "1b", "Both runways mixed, apron-side convention lifted: any flight may use either runway (earliest-available). The operational-improvement ceiling."],
+        ["S2B — MIXED (apron enforced)", "1b", "Both runways mixed, apron-side convention kept (current practice): east-apron (domestic)→16L/34R, west-apron (intl)→16R/34L, arrivals and departures."],
         ["S3 — SEMI-MIXED", "2c", "Arrivals→16L/34R; 16R/34L takes all deps + overflow arrivals."],
         ["S4 — DEDICATED-MEDIUM", "2f (dependent)", "One runway dedicated to Medium arrivals to reduce wake gaps."],
     ],
 )
+para("S2A and S2B are a matched pair: the same MIXED operation under two "
+     "runway-assignment policies. The difference between them isolates the "
+     "delay cost of the apron-side convention. The convention is a published "
+     "default, not a hard safety rule — AIP AD2.20 §1.3 assigns runways ‘in "
+     "principle unless otherwise required by ATC’ — so S2A (relaxing it) is a "
+     "legitimate operational alternative, not a regulatory breach.", italic=True)
 para("Excluded by design (geometry/regulation): the independent-runway "
      "scenarios 2d and 2e, because 211 m < 762 m.", italic=True)
 
-para("Each scenario is run at two traffic levels: PRESENT (June 2023 schedule) "
-     "and FUTURE-GROWTH (an increased Medium-aircraft share, mirroring Changi’s "
-     "+5% medium assumption and anchored to Fukuoka’s official 2030/2035 demand "
-     "forecasts).")
+para("Each scenario is run at three traffic levels: PRESENT (June 2023 "
+     "schedule) and two FUTURE-GROWTH years (2030 and 2035), which raise both "
+     "the movement count and the Medium-aircraft share, mirroring Changi’s +5% "
+     "medium assumption and anchored to Fukuoka’s official Kyushu Regional "
+     "Development Bureau 2030/2035 demand forecasts.")
 
-para("Expected logic of the result: because FUK cannot land on both runways at "
-     "once, the MIXED scenario (S2) should NOT help and may hurt (departures "
-     "queue behind arrivals). The SEGREGATED (S1), SEMI-MIXED (S3), and "
-     "DEDICATED-MEDIUM (S4) scenarios should perform better, with S4 expected "
-     "to give the lowest arrival holding by minimising Heavy→Medium wake gaps — "
+para("Logic of the result: FUK cannot land on both runways at once, so a hard "
+     "serialized-arrival constraint applies in every scenario (arrivals never "
+     "coincide across the 211 m pair). What distinguishes the scenarios is the "
+     "runway-assignment policy for departures and for spreading the arrival "
+     "load. The two MIXED cases bracket the outcome: S2A (apron relaxed) gives "
+     "the lowest delays — the ceiling achievable if runway assignment were "
+     "fully flexible — while S2B (apron enforced) behaves close to the as-built "
+     "S1, because enforcing the apron split on both arrivals and departures "
+     "largely reproduces segregated operation. The gap between S2A and S2B is "
+     "the cost of the apron convention, and it widens as traffic grows. The "
+     "SEMI-MIXED (S3) and DEDICATED-MEDIUM (S4) scenarios are the realisable "
+     "middle ground: S3 holds arrival delay lowest under growth by overflowing "
+     "arrivals onto the west runway, and S4 minimises Heavy→Medium wake gaps — "
      "consistent with the Changi conclusion, but reached under Fukuoka’s "
      "tighter geometry.")
 
@@ -310,7 +326,8 @@ numbered("Phase A — Data layer (flight dataset, aircraft/wake classifier, "
          "combined CSV). [complete]")
 numbered("Phase B — Core BlueSky engine + ONLY S1 (SEGREGATED). Run, then "
          "sanity-check against the 35–40/hr benchmark. Review gate.")
-numbered("Phase C — Extend the same engine to S0, S2, S3, S4.")
+numbered("Phase C — Extend the same engine to S0, S2A, S2B, S3, S4; add the "
+         "hard serialized-arrival constraint and the 2030/2035 growth years.")
 numbered("Phase D — Analysis: peak-hour throughput achieved vs scheduled, "
          "average departure delay, average arrival holding, per-runway load; "
          "present vs future; before vs after.")
@@ -327,36 +344,54 @@ bullet("Per-runway movement load.")
 # ===========================================================================
 h1("7. References")
 
-refs = [
-    "Tee, Y. Y. & Zhong, Z. W. (2018). Modelling and simulation studies of the "
-    "runway capacity of Changi Airport. The Aeronautical Journal, 122(1253), "
-    "1022–1037. doi:10.1017/aer.2018.48",
-    "ICAO Doc 4444, PANS-ATM, Chapter 8 (ATS Surveillance Services), §8.7.3 / "
-    "§8.7.4 and Table 8-1 (distance-based wake-turbulence separation minima); "
-    "Figures 8-1A/8-1B (SUPER).",
-    "ICAO Doc 9643, Manual on Simultaneous Operations on Parallel or "
-    "Near-Parallel Instrument Runways (SOIR) — parallel-runway modes and the "
-    "1,035 m independent-approach spacing.",
-    "FAA Aeronautical Information Manual (AIM) — dependent parallel approaches, "
-    "1.0 NM diagonal for 2,500–3,600 ft spacing.",
-    "ICAO/FAA APAC capacity-model material — ‘parallel runways separated by less "
-    "than 760 m (2,500 ft)’ category.",
-    "SKYbrary — Parallel Runway Operation; Simultaneous Approaches to Parallel "
-    "Runways; Precision Runway Monitor (PRM) System.",
-    "AIP Japan, RJFF (Fukuoka) AD 2, effective 20 March 2025 — AD2.12 (runway "
-    "physical characteristics), AD2.20 §1.1/§1.3 (traffic regulations, runway "
-    "relations), AD2.21 (noise), AD2.23 §2 (ILS).",
-    "Kyushu Regional Development Bureau — Fukuoka Airport runway-expansion "
-    "project evaluation (capacity 35 → 38 → 40 /hr).",
-    "Fukuoka Airport PI Report (Steps 1–2) — representative 32/hr capacity, "
-    "peak-hour definitions.",
-]
-for r in refs:
-    numbered(r)
+para("Journal paper replicated", bold=True)
+numbered("Tee, Y. Y. & Zhong, Z. W. (2018). Modelling and simulation studies "
+         "of the runway capacity of Changi Airport. The Aeronautical Journal, "
+         "122(1253), 1022–1037. doi:10.1017/aer.2018.48")
+
+para("Regulations and standards", bold=True)
+numbered("ICAO Doc 4444, Procedures for Air Navigation Services — Air Traffic "
+         "Management (PANS-ATM), Chapter 8 (ATS Surveillance Services), §8.7.3 "
+         "/ §8.7.4 and Table 8-1 (distance-based wake-turbulence separation "
+         "minima); Figures 8-1A/8-1B (SUPER category).")
+numbered("ICAO Doc 9643, Manual on Simultaneous Operations on Parallel or "
+         "Near-Parallel Instrument Runways (SOIR) — parallel-runway operating "
+         "modes and the 1,035 m independent-approach spacing. "
+         "store.icao.int/en/manual-on-simultaneous-operations-or-parallel-or-"
+         "near-parallel-instrument-runways-soir-doc-9643")
+numbered("FAA Aeronautical Information Manual (AIM) — dependent parallel "
+         "approaches, 1.0 NM diagonal separation for runway centrelines "
+         "2,500–3,600 ft apart.")
+numbered("ICAO/FAA APAC capacity-assessment material — airport-capacity model "
+         "treating ‘parallel runways separated by less than 760 m (2,500 ft)’ "
+         "as a distinct category (APAC 2025 Capacity Assessment Workshop, FAA "
+         "airport-capacity model). icao.int")
+numbered("SKYbrary Aviation Safety — Parallel Runway Operation; Simultaneous "
+         "Approaches to Parallel Runways; Precision Runway Monitor (PRM) "
+         "System. skybrary.aero")
+
+para("Official Fukuoka Airport documents", bold=True)
+numbered("AIP Japan, RJFF (Fukuoka) AD 2, effective 20 March 2025 — AD2.12 "
+         "(runway physical characteristics; 16L/34R 2,800 m, 16R/34L 2,500 m), "
+         "AD2.13 (declared distances), AD2.20 §1.1/§1.3 (local traffic "
+         "regulations, runway relations), AD2.21 (noise abatement), AD2.23 §2 "
+         "(ILS). Japan Civil Aviation Bureau.")
+numbered("Kyushu Regional Development Bureau — Fukuoka Airport "
+         "runway-expansion project evaluation, FY Reiwa-1 (2019) "
+         "(福岡空港 滑走路増設事業, 事業評価監視委員会). Runway processing "
+         "capacity 35 → 38 → 40 movements/hour; annual movement forecasts for "
+         "2025/2030/2035.")
+numbered("Fukuoka Airport PI Report, Steps 1–2 "
+         "(福岡空港の総合的な調査 パブリック・インボルブメント) — "
+         "representative 32/hr runway processing capacity and peak-hour "
+         "definitions.")
+numbered("‘Fukuoka Airport (FUK) Capacity Analysis 2015’, Japan Civil Aviation "
+         "Bureau — single-runway peak-day traffic analysis (summers 2012–2014) "
+         "and the 210 m close-parallel second-runway plan.")
 
 para("")
-para("Full reference detail, including URLs and the computed 211 m spacing "
-     "derivation, is in docs/REFERENCES.md in the project repository.", italic=True)
+para("Full reference detail, URLs, and the computed 211 m spacing derivation "
+     "are in docs/REFERENCES.md in the project repository.", italic=True)
 
 doc.save(OUT)
 print(f"Wrote {OUT}")
