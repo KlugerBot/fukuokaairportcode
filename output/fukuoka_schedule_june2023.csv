@@ -1,0 +1,214 @@
+﻿"# SECTION 1: FLIGHT LIST (June 2023, non-cancelled). Cat: H=Heavy/widebody, M=Medium/narrowbody"
+Domestic,Departure,Time,Cat,Arrival,Time,Cat,International,Departure,Time,Cat,Arrival,Time,Cat
+Tokyo (Haneda),ANA240,07:00,H,SKY1,08:15,M,Bangkok (Don Mueang),FD237,08:15,M,FD236,07:05,M
+Tokyo (Haneda),JAL300,07:00,H,JAL303,08:15,H,Seoul (Incheon),7C1407,08:55,M,VN356,07:30,M
+Tokyo (Haneda),SKY2,07:00,M,APJ151,08:15,M,Busan,7C1451,08:55,M,VN350,07:30,M
+Tokyo (Haneda),SFJ40,07:00,M,ANA239,08:20,H,Bangkok (Suvarnabhumi),VZ811,08:55,M,7C1408,07:55,M
+Osaka (Itami),JAL2050,07:00,H,ANA419,08:20,H,Hanoi,VJ959,09:15,M,VZ810,07:55,M
+Osaka (Itami),ANA420,07:05,H,JAL2051,08:20,H,Busan,BX147,09:20,M,TG648,08:00,H
+Amamioshima,JAL3681,07:05,M,AMX101,08:20,M,Seoul (Incheon),LJ222,09:35,M,7C1452,08:05,M
+Okinawa (Naha),ANA1201,07:05,H,FDA301,08:25,M,Singapore,SQ655,10:00,H,VJ958,08:05,M
+Miyazaki,JAL3621,07:10,M,JAL3620,08:30,M,Seoul (Incheon),RS728,10:05,M,SQ656,08:20,H
+Miyazaki,ORC63,07:10,M,SFJ41,08:35,M,Taipei (Taoyuan),IT241,10:25,M,BX148,08:25,M
+Izumo,JAL3551,07:15,M,JTA50,08:45,M,Hanoi,VN357,10:30,M,LJ221,08:35,M
+Okinawa (Naha),JTA51,07:15,M,ANA1075,08:50,H,Ho Chi Minh,VN351,10:30,M,RS727,08:55,M
+Komatsu,ANA1232,07:25,M,JAL305,09:00,H,Seoul (Incheon),KE788,10:35,M,BX156,09:15,M
+Narita,APJ518,07:30,M,GK581,09:00,M,Seoul (Incheon),BX155,10:55,M,KE787,09:25,M
+Niigata,IBX83,07:30,M,ANA1200,09:00,H,Seoul (Incheon),7C1471,10:55,M,IT240,09:35,M
+Nagoya (Chubu),ANA432,07:30,M,ORC64,09:05,M,Taipei (Taoyuan),CI111,10:55,H,7C1472,09:55,M
+Tokyo (Haneda),JAL302,07:35,H,APJ519,09:15,M,Guam,UA166,11:05,M,CI110,09:55,H
+Goto Fukue,ORC93,07:40,M,ANA421,09:15,H,Seoul (Incheon),OZ131,11:30,M,UA165,10:10,M
+Tsushima,ORC79,07:45,M,JAL3622,09:15,M,Bangkok (Suvarnabhumi),TG649,11:35,H,OZ132,10:15,M
+Osaka (Itami),JAL2052,07:50,H,ANA241,09:20,H,Busan,BX141,11:45,M,BX142,10:50,M
+Matsuyama,JAL3591,07:50,M,FDA141,09:20,M,Taipei (Taoyuan),JX841,12:20,M,JX840,10:55,M
+Sendai,IBX11,07:55,M,SFJ59,09:25,M,Taipei (Taoyuan),BR105,12:20,H,7C1402,11:00,M
+Narita,GK528,07:55,M,ORC80,09:25,M,Seoul (Incheon),TW292,12:30,M,BR106,11:20,H
+Tokyo (Haneda),ANA242,08:00,H,ORC92,09:30,M,Seoul (Incheon),7C1401,12:40,M,TW291,11:30,M
+Kansai,APJ152,08:00,M,SKY3,09:35,M,Hong Kong,UO601,12:55,H,UO600,12:00,H
+Okinawa (Naha),SKY503,08:00,M,GK503,09:40,M,Shanghai (Pudong),MU518,13:55,H,BX158,12:25,M
+Tokyo (Haneda),JAL304,08:15,H,IBX10,09:45,M,Hong Kong,CX513,14:00,H,CX512,12:50,H
+Shinshu Matsumoto,FDA200,08:20,M,JAL307,09:50,H,Seoul (Incheon),BX157,14:05,M,MU517,12:55,H
+Okinawa (Naha),ANA1203,08:30,H,FDA303,10:00,M,Seoul (Incheon),LJ224,14:20,M,LJ223,13:20,M
+Osaka (Itami),ANA422,08:50,H,JAL3592,10:00,M,Seoul (Incheon),OZ133,14:50,M,OZ134,13:50,M
+Amakusa,AMX102,08:50,M,ANA243,10:20,H,Busan,7C1453,15:00,M,7C1454,14:05,M
+Tokyo (Haneda),SKY4,08:55,M,APJ521,10:35,M,Beijing (Capital),CA954,15:10,H,CA953,14:10,H
+Sendai,JAL3531,08:55,M,FDA143,10:45,M,Dalian,CA954,15:10,H,CA953,14:10,H
+Nagoya (Komaki),FDA302,08:55,M,ANA245,10:50,H,Manila,PR425,15:30,H,PR426,14:30,H
+Okinawa (Naha),APJ283,08:55,M,ANA1231,10:50,M,Hong Kong,HX641,15:55,H,HX640,15:00,H
+Tokyo (Haneda),ANA244,09:00,H,ADO112,10:55,M,Busan,BX145,16:05,M,BX146,15:05,M
+Nagoya (Chubu),ANA434,09:00,M,GK505,10:55,M,Seoul (Incheon),KE790,16:25,M,LJ229,15:15,M
+Kochi,JAL3581,09:05,M,SFJ61,10:55,M,Seoul (Incheon),LJ230,16:25,M,UO620,15:15,H
+Tokyo (Haneda),SFJ42,09:10,M,JAL309,11:00,H,Hong Kong,UO621,16:25,H,KE789,15:25,M
+Tokyo (Haneda),JAL306,09:15,H,JAL2053,11:05,H,Hong Kong,CX589,16:40,H,CX588,15:30,H
+Okinawa (Naha),JTA53,09:30,M,JAL311,11:10,H,Seoul (Incheon),RS724,17:00,M,RS723,16:00,M
+Goto Fukue,ORC97,09:35,M,APJ153,11:10,M,Seoul (Incheon),TW294,17:10,M,TW293,16:10,M
+Tokyo (Haneda),ANA1076,09:40,H,SFJ43,11:15,M,Seoul (Incheon),7C1403,17:35,M,7C1404,16:45,M
+Okinawa (Naha),ANA1205,09:40,H,IBX84,11:25,M,Shanghai (Pudong),9C6538,18:00,M,9C6537,17:00,M
+Shizuoka,FDA142,09:50,M,JAL3582,11:25,M,Hong Kong,UO639,18:00,H,UO638,17:00,H
+Narita,APJ520,09:55,M,ANA1202,11:25,H,Kaohsiung,IT271,18:05,M,IT270,17:05,M
+Nagoya (Chubu),GK580,09:55,M,SKY7,11:30,M,Seoul (Incheon),LJ228,18:15,M,LJ227,17:15,M
+Tokushima,JAL3563,09:55,M,ANA247,11:30,H,Seoul (Incheon),LJ226,19:15,M,7C1406,17:30,M
+Miyazaki,ORC65,09:55,M,APJ282,11:30,M,Daegu,TW234,19:15,M,LJ225,18:15,M
+Tsushima,ORC81,10:00,M,SKY831,11:55,M,Taipei (Taoyuan),BR101,19:20,H,BR102,18:20,H
+Tokyo (Haneda),JAL308,10:05,H,ORC66,11:55,M,Busan,BX143,19:40,M,TW233,18:25,M
+Sapporo (New Chitose),ANA289,10:10,H,IBX55,12:00,M,Seoul (Incheon),7C1405,19:50,M,HA827,18:40,H
+Nagoya (Chubu),SFJ58,10:10,M,JAL313,12:05,H,Kaohsiung,BR119,20:20,H,BX144,18:50,M
+Tokyo (Haneda),ANA246,10:15,H,SFJ45,12:10,M,Hong Kong,UO695,20:20,H,BX1443,18:55,M
+Tokyo (Haneda),SKY6,10:15,M,APJ523,12:10,M,Manila,5J923,20:20,M,BR120,19:20,H
+Sendai,IBX13,10:15,M,JAL3550,12:10,M,Busan,BX1433,20:30,M,UO694,19:30,H
+Narita,GK502,10:20,M,JTA52,12:10,M,Seoul (Incheon),OZ135,20:40,M,5J922,19:35,M
+Nagoya (Komaki),FDA304,10:30,M,IBX12,12:20,M,Honolulu,HA828,20:40,H,OZ136,19:40,M
+Miyazaki,JAL3625,10:30,M,ANA249,12:25,H,Seoul (Incheon),TW296,20:50,M,TW295,19:50,M
+Tokyo (Haneda),JAL310,11:00,H,SNA102,12:35,M,Taipei (Taoyuan),CI117,21:00,H,KE781,19:55,M
+Tokyo (Haneda),ANA248,11:10,H,GK507,12:40,M,Seoul (Incheon),KE782,21:05,M,CI116,20:00,H
+Shizuoka,FDA144,11:15,M,FDA305,12:40,M,,,,,,,
+Sapporo (New Chitose),APJ455,11:25,M,JAL3564,12:40,M,,,,,,,
+Sapporo (New Chitose),ADO113,11:35,M,JAL3626,12:40,M,,,,,,,
+Iwate Hanamaki,JAL3523,11:40,M,JAL315,12:50,H,,,,,,,
+Komatsu,ANA1234,11:40,M,ANA1204,12:55,H,,,,,,,
+Nagoya (Chubu),SFJ60,11:40,M,SKY9,13:10,M,,,,,,,
+Tokyo (Haneda),ANA250,11:45,H,SKY772,13:10,M,,,,,,,
+Narita,GK504,11:45,M,APJ284,13:15,M,,,,,,,
+Sapporo (New Chitose),JAL3513,11:50,H,JAL3510,13:20,H,,,,,,,
+Okinawa (Naha),APJ285,11:50,M,JAL3530,13:20,M,,,,,,,
+Tokyo (Haneda),SFJ44,11:55,M,ANA251,13:25,H,,,,,,,
+Osaka (Itami),IBX56,11:55,M,GK583,13:30,M,,,,,,,
+Matsuyama,JAL3595,11:55,M,ORC96,13:30,M,,,,,,,
+Tokyo (Haneda),JAL312,12:05,H,SFJ63,13:35,M,,,,,,,
+Okinawa (Naha),ANA1207,12:05,H,JAL3672,13:35,M,,,,,,,
+Tokyo (Haneda),SKY8,12:10,M,SKY11,13:40,M,,,,,,,
+Tokyo (Haneda),ANA252,12:20,H,JAL317,13:45,H,,,,,,,
+Miyazaki,ORC67,12:25,M,ORC84,13:50,M,,,,,,,
+Ishigaki,APJ295,12:25,M,JAL3596,14:00,M,,,,,,,
+Sendai,IBX15,12:30,M,FDA504,14:05,M,,,,,,,
+Okinawa (Naha),SKY505,12:35,M,JAL2057,14:05,H,,,,,,,
+Tokyo (Haneda),SFJ46,12:50,M,SFJ47,14:10,M,,,,,,,
+Nagoya (Chubu),IBX60,12:50,M,GK509,14:25,M,,,,,,,
+Yakushima,JAL3673,12:50,M,SKY13,14:30,M,,,,,,,
+Narita,APJ522,12:55,M,ANA253,14:35,H,,,,,,,
+Okinawa (Naha),JTA57,12:55,M,ORC68,14:35,M,,,,,,,
+Tokyo (Haneda),JAL314,13:00,H,JAL319,14:50,H,,,,,,,
+Matsuyama,JAL3601,13:10,M,APJ525,14:50,M,,,,,,,
+Tokyo (Haneda),ANA254,13:15,H,ANA1206,15:00,H,,,,,,,
+Miyazaki,JAL3629,13:15,M,JTA54,15:00,M,,,,,,,
+Okinawa (Naha),SNA101,13:20,M,ANA1233,15:05,M,,,,,,,
+Shinshu Matsumoto,FDA204,13:25,M,SFJ65,15:05,M,,,,,,,
+Narita,GK506,13:40,M,SFJ49,15:10,M,,,,,,,
+Tokyo (Haneda),SKY12,13:45,M,JAL3602,15:15,M,,,,,,,
+Sendai,JAL3537,13:55,M,JAL3630,15:20,M,,,,,,,
+Tokyo (Haneda),JAL316,14:00,H,GK585,15:25,M,,,,,,,
+Sapporo (New Chitose),SKY773,14:00,M,ANA255,15:30,H,,,,,,,
+Kansai,APJ154,14:00,M,FDA205,15:35,M,,,,,,,
+Okinawa (Naha),ANA1209,14:00,H,SKY15,15:40,M,,,,,,,
+Nagoya (Chubu),GK582,14:10,M,ANA4936,15:45,M,,,,,,,
+Tsushima,ANA4935,14:10,M,JAL321,15:50,H,,,,,,,
+Tokyo (Haneda),ANA256,14:15,H,IBX59,16:00,M,,,,,,,
+Tokyo (Haneda),SFJ48,14:15,M,APJ286,16:00,M,,,,,,,
+Komatsu,ORC48,14:20,M,ANA1208,16:05,H,,,,,,,
+Kagoshima,JAL3653,14:20,M,ANA257,16:10,H,,,,,,,
+Sapporo (New Chitose),JAL3515,14:30,H,JAL3526,16:15,M,,,,,,,
+Miyazaki,JAL3631,14:35,M,ANA425,16:20,H,,,,,,,
+Niigata,FDA505,14:40,M,SKY504,16:20,M,,,,,,,
+Osaka (Itami),JAL2056,14:40,H,AMX105,16:25,M,,,,,,,
+Tokyo (Haneda),SKY14,14:45,M,JAL3512,16:40,H,,,,,,,
+Nagoya (Chubu),SFJ62,14:50,M,JAL3654,16:40,M,,,,,,,
+Tokyo (Haneda),JAL318,15:00,H,JAL3632,16:45,M,,,,,,,
+Miyazaki,ORC69,15:05,M,JTA58,16:45,M,,,,,,,
+Tokyo (Haneda),SKY16,15:10,M,ANA259,16:50,H,,,,,,,
+Narita,GK508,15:10,M,IBX14,16:55,M,,,,,,,
+Tokyo (Haneda),ANA258,15:25,H,JAL323,17:00,H,,,,,,,
+Okinawa (Naha),ANA1211,15:40,H,SKY19,17:00,M,,,,,,,
+Miyazaki,JAL3633,15:45,M,ANA290,17:00,H,,,,,,,
+Okinawa (Naha),JTA61,15:50,M,ORC70,17:10,M,,,,,,,
+Okinawa (Naha),APJ289,15:50,M,APJ296,17:15,M,,,,,,,
+Tokyo (Haneda),SFJ50,15:55,M,APJ157,17:25,M,,,,,,,
+Osaka (Itami),JAL2058,15:55,H,ANA4938,17:35,M,,,,,,,
+Tsushima,ANA4937,15:55,M,ANA1210,17:35,H,,,,,,,
+Tokyo (Haneda),JAL320,16:00,H,ANA261,17:45,H,,,,,,,
+Nagoya (Chubu),SFJ64,16:00,M,SFJ51,17:50,M,,,,,,,
+Nagoya (Chubu),GK584,16:05,M,JAL325,17:50,H,,,,,,,
+Nagoya (Komaki),FDA310,16:05,M,GK513,17:50,M,,,,,,,
+Tokyo (Haneda),SKY18,16:15,M,ORC47,17:50,M,,,,,,,
+Tokyo (Haneda),ANA260,16:15,H,JAL3634,17:55,M,,,,,,,
+Osaka (Itami),ANA426,16:15,H,SKY21,18:00,M,,,,,,,
+Sendai,IBX17,16:30,M,FDA307,18:00,M,,,,,,,
+Narita,APJ524,16:40,M,SKY506,18:00,M,,,,,,,
+Okinawa (Naha),ANA1213,16:45,H,FDA145,18:10,M,,,,,,,
+Tokyo (Haneda),JAL322,16:55,H,JAL3538,18:15,M,,,,,,,
+Matsuyama,JAL3607,16:55,M,SFJ67,18:15,M,,,,,,,
+Amakusa,AMX106,16:55,M,ANA263,18:25,H,,,,,,,
+Goto Fukue,ANA4915,17:00,M,ANA427,18:25,H,,,,,,,
+Okinawa (Naha),SKY509,17:00,M,APJ527,18:40,M,,,,,,,
+Tokyo (Haneda),ANA262,17:15,H,AMX107,18:40,M,,,,,,,
+Kochi,JAL3587,17:15,M,JAL327,18:45,H,,,,,,,
+Izumo,JAL3555,17:20,M,IBX16,18:50,M,,,,,,,
+Niigata,IBX87,17:25,M,GK517,18:50,M,,,,,,,
+Tokyo (Haneda),JAL324,17:30,H,ANA265,18:55,H,,,,,,,
+Okinawa (Naha),JTA63,17:30,M,FDA207,19:00,M,,,,,,,
+Tokyo (Haneda),SKY20,17:40,M,JAL3608,19:00,M,,,,,,,
+Komatsu,ORC50,17:40,M,ANA4916,19:00,M,,,,,,,
+Tokyo (Haneda),ANA264,17:50,H,ANA1212,19:00,H,,,,,,,
+Osaka (Itami),ANA428,17:50,H,SKY23,19:20,M,,,,,,,
+Kansai,APJ158,17:55,M,SFJ69,19:25,M,,,,,,,
+Tokyo (Haneda),JAL326,18:00,H,APJ456,19:35,M,,,,,,,
+Okinawa (Naha),APJ291,18:05,M,FDA147,19:35,M,,,,,,,
+Tsushima,ANA4939,18:10,M,GK587,19:40,M,,,,,,,
+Okinawa (Naha),ANA1215,18:15,H,JAL3588,19:40,M,,,,,,,
+Miyazaki,ORC71,18:25,M,JAL3684,19:40,M,,,,,,,
+Shizuoka,FDA146,18:30,M,ANA4940,19:45,M,,,,,,,
+Nagoya (Chubu),SFJ66,18:30,M,ANA267,20:00,H,,,,,,,
+Tokyo (Haneda),ANA266,18:35,H,JAL329,20:00,H,,,,,,,
+Ibaraki,SKY836,18:35,M,GK519,20:00,M,,,,,,,
+Tokushima,JAL3567,18:35,M,ANA1214,20:00,H,,,,,,,
+Tokyo (Haneda),SKY22,18:40,M,JTA60,20:05,M,,,,,,,
+Narita,GK512,18:40,M,JAL3554,20:10,M,,,,,,,
+Nagoya (Komaki),FDA312,18:40,M,APJ290,20:20,M,,,,,,,
+Osaka (Itami),JAL2060,18:55,H,SFJ53,20:25,M,,,,,,,
+Tokyo (Haneda),JAL328,19:00,H,ANA447,20:25,M,,,,,,,
+Tokyo (Haneda),SFJ52,19:00,M,ORC72,20:30,M,,,,,,,
+Osaka (Itami),ANA430,19:10,H,SKY25,20:35,M,,,,,,,
+Amakusa,AMX108,19:10,M,JAL331,20:35,H,,,,,,,
+Tokyo (Haneda),ANA268,19:15,H,ANA1216,20:45,H,,,,,,,
+Sendai,IBX19,19:20,M,ANA269,20:50,H,,,,,,,
+Narita,APJ526,19:20,M,IBX18,20:55,M,,,,,,,
+Narita,GK514,19:30,M,GK527,20:55,M,,,,,,,
+Shizuoka,FDA148,19:30,M,APJ159,20:55,M,,,,,,,
+Miyazaki,ANA4957,19:30,M,JAL2059,21:00,H,,,,,,,
+Miyazaki,JAL3639,19:30,M,SKY508,21:00,M,,,,,,,
+Tokyo (Haneda),ANA270,19:45,H,JAL333,21:05,H,,,,,,,
+Tokyo (Haneda),JAL330,20:00,H,ORC49,21:10,M,,,,,,,
+Tokyo (Haneda),SKY24,20:00,M,GK529,21:20,M,,,,,,,
+Okinawa (Naha),ANA1217,20:00,H,IBX88,21:20,M,,,,,,,
+Nagoya (Komaki),FDA314,20:05,M,ANA271,21:25,H,,,,,,,
+Nagoya (Chubu),SFJ68,20:10,M,ANA429,21:25,H,,,,,,,
+Miyazaki,JAL3641,20:15,M,JAL2061,21:25,H,,,,,,,
+Narita,GK518,20:20,M,JAL3568,21:25,M,,,,,,,
+Narita,APJ528,20:20,M,JTA62,21:25,M,,,,,,,
+Nagoya (Chubu),GK588,20:40,M,APJ529,21:30,M,,,,,,,
+Tokyo (Haneda),ANA272,20:50,H,FDA315,21:30,M,,,,,,,
+Okinawa (Naha),JTA65,20:50,M,JAL335,21:35,H,,,,,,,
+Kansai,APJ160,21:00,M,ANA4958,21:35,M,,,,,,,
+Tokyo (Haneda),JAL332,21:05,H,ANA449,21:40,M,,,,,,,
+Tokyo (Haneda),SFJ54,21:05,M,JAL3642,21:40,M,,,,,,,
+Tokyo (Haneda),SKY26,21:20,M,ANA273,21:45,H,,,,,,,
+Tokyo (Haneda),ANA274,21:20,H,SFJ55,21:55,M,,,,,,,
+Tokyo (Haneda),,,,SKY27,21:55,M,,,,,,,
+
+# SECTION 2: HOURLY MOVEMENTS (daily-operating flights)
+HOUR,DEPARTURE,ARRIVAL,TOTAL
+07:00,23,3,26
+08:00,16,16,32
+09:00,16,20,36
+10:00,14,12,26
+11:00,18,16,34
+12:00,17,17,34
+13:00,9,15,24
+14:00,19,11,30
+15:00,13,17,30
+16:00,16,16,32
+17:00,16,17,33
+18:00,16,16,32
+19:00,15,15,30
+20:00,14,17,31
+21:00,6,19,25
+TOTAL,228,227,455

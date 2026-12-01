@@ -1,0 +1,335 @@
+RJFF AD 2.20 LOCAL TRAFFIC REGULATIONS
+1. Airport regulations
+1.1 Noise restrictions
+Time restrictions on departure and arrivals:
+No take off or landing shall be permitted during the hours from 1300 UTC to 2200 UTC with the exception of aircraft in an
+emergency or in an unavoidable situation.
+Note: “In an emergency or in an unavoidable situation” as described above shall be limited to the following cases:
+(1)Aircraft declared emergency or is under emergency situation
+(2)Aircraft operating for the purpose of emergency mission e.g. lifesaving and organ transport
+(3)Aircraft operating for the purpose of emergency mission by Public institution
+(4)Aircraft operating for the purpose of urgent news collection activities
+(5)When take-off or landing is considered really unavoidable due to rapid weather change, air traffic congestion or other
+reasons
+(6)Aircraft operating with the reasons which Fukuoka International Airport Co., Ltd. approves especially
+1.2 ATC Procedure
+ 
+   1) ATC clearance
+       ATC clearance will be obtained by “Voice radiotelephone (Voice RTF)” or “Departure Clearance by data link (DCL)”.
+       Shown in detail below (a) or (b).
+CLEARANCE
+FLOW
+(a) Voice RTF
+                              (b) DCL
+Refer to ENR 1.5.4.1 (Operation for Departure 
+Clearance by data link (DCL))
+REQUEST
+CLEARANCE
+Call Fukuoka Delivery (121.925) at 5 minutes 
+before starting engines, with the following 
+information.
+(1) Call sign
+(2) Destination
+(3)Proposal flight level/altitude
+    (alternative flight level/altitude, if any.)
+(4) Parking position (spot number)
+- Send RCD message at 15 minutes before 
+starting engines.
+- Monitor Fukuoka Delivery (121.925).
+NOTE:
+- Start monitoring Fukuoka Delivery (121.925) 
+once RCD message is sent. In case 
+coordination is required, Fukuoka Delivery 
+calls the pilot on Voice RTF.
+OTHERS
+Aircraft from West apron should notify Fukuoka Delivery via Voice RTF of their request for either 
+RWY16L or RWY34R for departure. When requesting ATC clearance through DCL, pilots must 
+notify Fukuoka Delivery of their runway request (RWY16L/34R) via Voice RTF prior to sending 
+RCD.
+After receiving clearance from Fukuoka Delivery, monitor Fukuoka Ground (121.7 for East apron, 
+121.8 for West apron unless otherwise requested by ATC).
+Call Fukuoka Ground when ready for push back/for taxiing.
+   2) Intersection departure
+a) Separation for departure as in AD1.1.6.3.2.2(2)2) will not be applied to aircraft departing from;
+(1)TWY E-12 or TWY E-11 behind departing aircraft from E-12.
+(2)TWY W-10 behind departing aircraft from E-11.
+b) Aircraft requiring separation in AD1.1.6.3.2.2(2)2) shall advise "FUKUOKA GROUND/TOWER" accordingly.
+c) Departing aircraft may be instructed intersection departure from TWY E-11 or E-12 without Pilot's consent. Aircraft
+unable to depart from TWY E-11 or E-12 shall advise "FUKUOKA GROUND/TOWER" accordingly.
+   3) Prior notice of landing RWY
+All arriving aircraft should notify FUKUOKA TOWER of the landing RWY at initial contact to avoid approaching the wrong
+RWY.
+   4) VFR arriving and crossing aircraft
+FUKUOKA Tower may instruct VFR arriving and crossing aircraft to change frequency from 118.4MHz to 118.25MHz.
+1.3 RWY relations
+1) RWY16L/34R
+a) Departing aircraft from East apron will use RWY16L/34R in principle unless otherwise required by ATC. 
+b) Arriving aircraft will use RWY16L/34R in principle unless otherwise required by ATC.
+(1) In order to avoid misunderstanding of the landing RWY, PALS for RWY16L or 34R will be turned on even during
+daytime and in VMC .
+(2) In case the landing RWY is specified as RWY16L or 34R, RWYTIL and PAPI for RWY16R or 34L will normally be
+turned off.
+2) RWY16R/34L will be specified for departing aircraft from West apron in principle unless otherwise required by ATC.
+However, if a departing aircraft from West apron requires a departure from RWY16L/34R for performance reasons,
+the pilot shall notify Fukuoka delivery.
+3) RWY16L/R will be preferentially used when tail wind component is 10kt or less.
+4) RWY16L/R: RNP or LOC approach is primarily applied.
+5) RWY34L/R: a) Visual approach is primarily applied.
+b) RNP or LOC approach is applied when visual approach is not applicable.
+Remarks : RWY relations described above will be applied when radar service provided by Fukuoka approach/radar.
+(EFF:20 MAR 2025)
+20/3/25
+
+===== PAGE 31 =====
+AIP Japan
+FUKUOKA
+Civil Aviation Bureau,Japan
+RJFF AD2-31
+1.4 小型航空機の空港利用
+(1) 福岡空港における運航の安全の確保及び円滑な空港
+運用の維持の観点から、混雑時間帯（日本時間午前9 時
+から午後7 時まで）において、以下の要件等を満たさな
+い小型航空機（回転翼航空機を除く）については、福岡
+空港における離着陸のための施設利用を認めない。
+1) ATC トランスポンダー並びにILS、VOR/DME 及び
+ADF 受信装置を装備していること。
+2) 飛行方式は計器飛行方式によること。
+3) 機長が福岡空港の出発進入方式を含む管制方式を
+熟知していること。
+4) 以下の飛行が可能であること。
+(a) 高度10,000 フィートにおいて、250 ノットの速度
+を保持することが可能であること。
+(b) 高度10,000 フィートから5,000 フィートまで降下
+するにあたっては、200 ノットから250 ノットま
+での間で一定の速度を保持することが可能である
+こと。
+1.4 On use of Fukuoka airport for small aircraft
+(1)In order to cope with the increasing flight frequencies  
+and to ensure the safety of flight, during the hours 
+from 0000UTC to 1000UTC, small aircraft flights* shall 
+be prohibited from take-off and landing at Fukuoka 
+airport unless they meet the following requirements.
+*except HEL.
+1) ATC transponder, ILS, VOR/DME and ADF 
+equipped.
+2) Operation in accordance with IFR.
+3) Aircraft crew shall be familiar with ATC procedures 
+at Fukuoka airport.
+4) According to the instructions of ATC, they can keep.
+(a) Maintaining 250kts at 10,000ft.
+(b) Maintaining between 200kts and 250kts during 
+the descent from 10,000ft to 5,000ft.
+以下の小型航空機（回転翼航空機を除く）については、
+本取扱いを適用しないこととする。
+1) 急患、臓器等の輸送、災害派遣等緊急を要する小
+型航空機
+2) 国、地方公共団体その他の公的機関の使用に係る
+小型航空機
+3) 新聞社その他の報道機関の取材のための使用に係
+る小型航空機
+4) その他福岡空港事務所長が認める小型航空機
+NOTE. Small aircraft* in the following situations are exempted 
+from applying any of the above-mentioned limitations.
+*except HEL.
+1) Aircraft operation for the transportation of urgent      patients 
+or internal organs and disaster dispatches etc (in a state of 
+emergency).
+2) Aircraft operation for the purpose of Government     Agency 
+and Local Government activities.
+3) Aircraft operation for the purpose of news gathering 
+activities by newspaper companies etc (such as media 
+organizations).
+4) Small aircraft permitted by Director of Fukuoka Airport Office 
+(CAB).
+(2) 回転翼航空機については、空港管理者が認める場合
+を除き、福岡空港における離着陸のための施設利用を
+認めない。福岡空港（奈多地区）「奈多ヘリポート」の
+施設利用についてはヘリポート管理者に連絡するこ
+と。（参照：AIP AD3 RJFH）
+(2)Take-off and landing of Helicopters shall not be permitted at 
+Fukuoka airport except those permitted by Fukuoka airport 
+administrator.
+ Helicopter operators are requested to contact NATA 
+HELIPORT (FUKUOKA AIRPORT NATA AREA) 
+administrator for the use of NATA HELIPORT (See AIP AD3 
+RJFH).
+1.5 PDA (parts departing aircraft) reporting to Airport Administration
+In order to secure the safety of aircraft operations and to rectify the issue of falling objects from aircraft operating in the
+vicinity of Fukuoka Airport, aircraft operators are required to notify Airport Administration (Tel 092-623-2255 (OPS)) of any
+“Parts Departing Aircraft” from flights operating to/from Fukuoka Airport, without delay. This information shall be shared by
+relevant parties in order to prevent recurrence of such.
+1.6 Other information
+1) On use of this airport by transient ACFT, the operator is required to obtain the prior permission of the airport administrator
+in order to adjust parking area.
+2) When RWY, TWY and other facilities will be closed due to scheduled maintenance (see NOTAM RJFF), aircraft using this
+airport should obtain the prior permission of the airport administrator until 2 hour before take off or landing.(TEL 092-623-
+2255 (OPS))
+3) Restrictions about the use of auxiliary power units (APU)
+When an aircraft is using an aircraft parking stand with fixed power facilities, APU shall not be used outside the time
+periods specified below except when specifically acknowledged by the authority as necessary.
+a) Less than 30 minutes prior to the estimated time of departure.
+b) The minimum time required for switching over to the fixed power facilities, after arrival at the parking stand.
+c) For the minimum time required for aircraft maintenance purposes if needed.
+NOTE:
+Spot 1 - 12 and 53 - 58 are aircraft parking stands with fixed power facilities.
+(EFF:20 MAR 2025)
+20/2/25
+→
+
+===== PAGE 32 =====
+RJFF AD2-32
+AIP Japan
+FUKUOKA
+Civil Aviation Bureau,Japan
+2. Taxiing to and from stands
+3. Parking area for small aircraft(General aviation)
+4. Parking area for helicopters
+5. Apron - taxiing during winter conditions
+2.1 Taxiing procedure
+1) All aircraft are required to hold at "GP HOLD LINE" on TWY A(between E10 and E11) for RWY 34R until receiving further
+taxi clearance to protect the ILS glide slope signal.
+2) When ILS approach for RWY34R is in operation, aircraft on the east side of the RWY may need to cross the RWY to
+protect the ILS glide slope signal. The main taxi routes for crossing the RWY is from E10, C8 to W9.
+3) In order to keep clearance between aircraft and OBST(42.5m from taxiway center line), all aircraft shall reduce taxiing
+speed on TWY A(between E5 and E8), B(from W3 to L), Y or K1 and follow the taxiway center line strictly.
+4) After vacating RWY, aircraft may be instructed to hold short of TWY A in order to separate from aircraft on TWY A. 
+White lines that can be used as a guidance for holding short of TWY A are painted on TWYs E1 through E7. 
+(See RJFF AD2.24 AD CHART)
+2.2 Push back procedures
+1) Push back from SPOT 1, 1L and 1R should be made to Z unless otherwise instructed by ATC.  
+2) Push back from SPOT 2 to 12R should be made facing to the south due to apron and taxiing restrictions. 
+3) An aircraft at the SPOT other than 1, 1L and 1R might be instructed to make push back to Z if necessary.
+e.g. Push back to Z approved RWY16L/34R.
+(See RJFF AD2.24 AD CHART)
+4) Push back from SPOT 48R, 48L, 49R, 49L, 50R, 50L, 51R, 51L, 52R, 52L, 53, 54, 55, 56, 57 and 58 can be made to
+Pushback lane only for code letter C and below.
+Taxiing after push back shall taxi via the nearest lead-in line to TWY B, with reducing engine power to the extent 
+practicable.
+Ask AD administration for detail.
+2.3 Safety measures on the TWY
+When taxiing on the TWY K or TWY Y, reduce engine power to the extent practicable.
+Ask AD administration
+Ask AD administration
+Nil
+SPOT 48R
+SPOT 48L
+B-TWY
+Pushback lane(white,doƩed line)
+SPOT 49R
+SPOT 49L
+SPOT 50R
+SPOT 50L
+SPOT 51R
+SPOT 51L
+SPOT 52R
+SPOT 52L
+SPOT 53
+SPOT 54
+SPOT 55
+SPOT 56
+SPOT 57
+SPOT 58
+(EFF:20 MAR 2025)
+20/2/25
+
+===== PAGE 33 =====
+AIP Japan
+FUKUOKA
+Civil Aviation Bureau,Japan
+RJFF AD2-33
+6. Taxiing - limitations
+7. School and training flights - technical test flights - use of runways
+8. Helicopter traffic - limitation
+9. Removal of disabled aircraft from runways
+RJFF AD 2.21 NOISE ABATEMENT PROCEDURES
+6.1 Wing tip clearance at the TWY intersection  (REF. AD1.1.6.8)
+Wing tip clearance at the TWY intersection between the aircraft holding at the stop marking on the TWY and the other 
+aircraft taxiing behind it are as follows.
+(1) When B744 holding at the stop marking on TWY E1
+Wing span(WS) of ACFT taxiing on TWY A
+WS =< 18.6m
+18.6m < WS =< 35.6m
+WS > 35.6m
+Wing tip clearance
+A
+B
+C
+ (2) When B744 holding at the stop marking on TWY E3
+Wing span(WS) of ACFT taxiing on TWY A
+WS =< 31m
+31m < WS =< 48m
+WS > 48m
+Wing tip clearance
+A
+B
+C
+(3) When B744 holding at the stop marking on TWY E2, E4, E7, E10, E11, E12
+Wing span(WS) of ACFT taxiing on TWY A
+WS =< 21.2m
+WS > 21.2m
+           
+Wing tip clearance
+B
+C
+Legend
+A : wing tip clearance >= 15m
+B : 6.5m =< wing tip clearance < 15m
+C : wing tip clearance < 6.5m
+Nil
+Nil
+Nil
+1．騒音軽減運航方式                                     
+　すべてのジェット機に対して、空港周辺における航空
+機騒音軽減のため、運航の安全に支障のない範囲で、以
+下の方式が適用される。ただし、これらの方式によるこ
+とができない航空機は実効的にこれらと同等と認められ
+る代替方式を実施するものとする。
+　1) 離陸について
+　　　急上昇方式
+　2) 着陸について（滑走路34L/34R）
+　　　　ディレイド･フラップ進入方式及び低フラッ
+　　　プ角着陸方式
+　3) リバース･スラストについて
+　　　　19 時以降翌朝7 時までの間、着陸機における
+　　　リバース･スラスト使用についてはアイドルまで
+　　　に制限する。
+2．優先滑走路方式
+ 　　　なし
+3．優先飛行経路
+ 　　　なし
+1. Noise Abatement Operating Procedures
+For all jet aircraft, in order to reduce aircraft noise in the 
+vicinity of airport, the following procedures shall be applied 
+unless compliance of the procedures adversely affects the 
+safety of aircraft operations. In case that the aircraft is unable 
+to take these procedures, pilots should execute alternative 
+procedures which are considered to be practically equivalent.
+1) For take-off
+Steepest Climb Procedure
+2) For landing to RWY34L/34R
+Delayed Flap Approach Procedure and Reduced Flap 
+Setting Procedure
+3) Reverse Thrust
+Between 1000UTC(1900JST) and 
+2200UTC(0700JST), pilots are requested to limit the 
+use of reverse thrust to idle reverse after landing.
+2. Preferential Runways Procedures
+Nil
+3. Preferential Routes
+Nil
+(EFF:20 MAR 2025)
+20/2/25
+
+===== PAGE 34 =====
+RJFF AD2-34
+AIP Japan
+FUKUOKA
+Civil Aviation Bureau,Japan
+RJFF AD 2.22 FLIGHT PROCEDURES
+1. TAKE OFF MINIMA
+RWY
+ACFT
+CAT
+REDL & RCLL
+REDL or RCLL or RCL 
+markings

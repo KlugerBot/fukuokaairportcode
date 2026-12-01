@@ -1,0 +1,226 @@
+RJFF AD 2.12 RUNWAY PHYSICAL CHARACTERISTICS
+Designations
+RWY NR
+TRUE 
+BRG
+Dimensions of
+RWY(M)
+Strength(PCR) and
+surface of RWY
+THR coordinates
+THR geoid 
+undulation
+THR elevation and
+highest elevation of TDZ
+of precision APP RWY
+1
+2
+3
+4
+5
+6
+16L
+34R
+150.24°
+330.24°
+2800×60
+2800×60
+PCR 1183/F/B/X/T
+Asphalt Concrete
+PCR 1183/F/B/X/T
+Asphalt Concrete
+333548.91N
+1302635.47E
+ 106.7ft
+ 333429.88N
+ 1302729.47E
+106.8ft
+    THR ELEV:15.0FT
+    TDZ ELEV:18.9FT
+    THR ELEV:32.2FT
+    TDZ ELEV:32.2FT
+16R
+34L
+150.24°
+330.24°
+2500×60
+2500×60
+PCR 1356/F/B/X/T
+Asphalt Concrete
+PCR 1356/F/B/X/T
+Asphalt Concrete
+333545.49N
+1302628.39E
+ 106.8ft
+ 333435.05N
+ 1302716.52E
+106.9ft
+    THR ELEV:15.1FT
+    TDZ ELEV:21.7FT
+    THR ELEV:32.5FT
+    TDZ ELEV:32.5FT
+   Slope of RWY 
+Strip Dimen-
+sions(M)
+RESA (Overrun)
+Dimensions(M)
+Remarks
+7
+10
+11
+14
+See below figure
+2920×300
+2620×150
+221 × (MNM:235 MAX:300)*
+240 × (MNM:154 MAX:300)*
+207 × (MNM:112 MAX:150)*
+240 × 150*
+*For detail, ask airport administrator
+RWY grooving 2800m×40m
+RWY grooving 2500m×40m
+200m
+400m
+600m
+1000m
+1400m
+2800m
+0m
+0.31%
+0.07%
+0.04%
+0.16%
+0.15%
+0.24%
+RWY16L
+RWY34R
+(32.2ft)
+9.82m
+(21.2ft)
+6.46m
+(19.3ft)
+5.88m
+(17.2ft)
+5.24m
+(17.4ft)
+5.31m
+(17.0ft)
+5.17m
+(15.0ft)
+4.56m
+1100m
+1400m
+2500m
+0m
+0.22%
+0.36%
+0.24%
+RWY16R
+RWY34L
+(32.5ft)
+9.90m
+(23.8ft)
+7.26m
+(21.5ft)
+6.54m
+(15.1ft)
+4.60m
+900m
+(24.0ft)
+7.32m
+0.02%
+(EFF:20 MAR 2025)
+20/2/25
+
+===== PAGE 18 =====
+RJFF AD2-18
+AIP Japan
+FUKUOKA
+Civil Aviation Bureau,Japan
+RJFF AD 2.13 DECLARED DISTANCES
+RWY Designator
+TORA
+(m)
+TODA
+(m)
+ASDA
+(m)
+LDA
+(m)
+Remarks
+1
+2
+3
+4
+5
+6
+16L
+TWY:E3
+TWY:E4,C2
+TWY:C3
+TWY:E5
+TWY:C4
+TWY:E6
+TWY:E7,C5
+34R
+TWY:E12
+TWY:E11
+TWY:E10,C8
+TWY:C7
+TWY:E9
+TWY:C6
+TWY:E8
+TWY:E7,C5
+2800
+2372
+2263
+1931
+1825
+1551
+1531
+1353
+2800
+2654
+2569
+2212
+1941
+1802
+1651
+1531
+1350
+2800
+2372
+2263
+1931
+1825
+1551
+1531
+1353
+2800
+2654
+2569
+2212
+1941
+1802
+1651
+1531
+1350
+2800
+2372
+2263
+1931
+1825
+1551
+1531
+1353
+2800
+2654
+2569
+2212
+1941
+1802
+1651
+1531
+1350
+2800
+2800
