@@ -15,11 +15,19 @@ HOW TO RUN (VSCode):
         python fukuoka_bluesky_sim.py --save          # also write results CSV
 
 Scenarios:
-    S0_SINGLE            one runway, all traffic (pre-2025 baseline)
-    S1_SEGREGATED        arrivals->16L; intl(west) deps->16R   [default, as-built]
-    S2_MIXED             both runways mixed (experimental)
-    S3_SEMI_MIXED        arrivals->16L; 16R = deps + overflow arrivals
-    S4_DEDICATED_MEDIUM  16R dedicated to Medium arrivals
+    S0_SINGLE                      one runway, all traffic (pre-2025 baseline)
+    S1_SEGREGATED                  arrivals->16L; intl(west) deps->16R  [default, as-built]
+    S2A_MIXED_RELAXEDAPRONRULES    both runways mixed, apron convention RELAXED:
+                                   any flight may use either runway (earliest-available).
+                                   = operational-improvement ceiling. Legitimate because
+                                   AIP AD2.20 1.3 assigns runways "in principle unless
+                                   otherwise required by ATC" -- ATC may override at scale.
+    S2B_MIXED_CURRENTAPRONRULES    both runways mixed, apron convention ENFORCED (current
+                                   practice): East-apron (domestic)->16L/34R,
+                                   West-apron (international)->16R/34L, arrivals & deps.
+                                   The S2A-vs-S2B delta = the cost of the apron convention.
+    S3_SEMI_MIXED                  arrivals->16L; 16R = deps + overflow arrivals
+    S4_DEDICATED_MEDIUM            16R dedicated to Medium arrivals
 
 References: ICAO Doc 4444 Ch.8 Table 8-1 (wake); AIP RJFF AD2.12/AD2.20; 211 m
 spacing < 762 m => no simultaneous dual-runway arrivals.
@@ -75,11 +83,29 @@ DEP_SEP_S = {("H", "H"): 120, ("H", "M"): 120, ("M", "H"): 90, ("M", "M"): 90}
 DEP_SEP_DEFAULT_S = 90
 BENCHMARK_HR = {"current": 35, "taxiway": 38, "two_runway": 40}   # official FUK figures
 
+# --- Future-growth settings (Kyushu Reg. Dev. Bureau R1 forecast; see docs) --
+# Official annual movements: 2025=17.7, 2030=17.8, 2035=18.2 (万回/yr), vs the
+# current ~16.4 万回/yr capacity baseline. We translate to a movement-count
+# uplift and (LCC-led) Medium-share uplift, mirroring Changi's +5% medium.
+GROWTH = {
+    # year: (extra movement fraction, medium-share uplift fraction)
+    "2023": (0.00, 0.00),   # present day (June 2023 schedule as-is)
+    "2030": (0.08, 0.05),   # 17.8/16.4 ~ +8% movements, +5% medium share
+    "2035": (0.11, 0.07),   # 18.2/16.4 ~ +11% movements, +7% medium share
+}
+
 # ============================================================================
 # 2. DATA: read the flight CSV into simple dict rows
 # ============================================================================
-def load_flights(path):
-    """Read the CSV; return list of dicts with sched_sec added; keep op-window only."""
+def load_flights(path, year="2023"):
+    """
+    Read the CSV; return list of dicts with sched_sec added; keep op-window only.
+
+    year : "2023" (present) or a GROWTH key ("2030"/"2035"). Growth applies:
+      (1) a Medium-share uplift (reclassify some Heavies as Medium), and
+      (2) a movement uplift (clone a fraction of flights to add traffic),
+      per the official Kyushu Reg. Dev. Bureau forecast (see docs/REFERENCES.md).
+    """
     flights = []
     with open(path, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
@@ -92,6 +118,34 @@ def load_flights(path):
             r["runway"] = None
             r["delay_s"] = 0.0
             flights.append(r)
+
+    move_up, med_up = GROWTH.get(year, (0.0, 0.0))
+
+    # (1) Medium-share uplift: flip the latest-scheduled Heavies to Medium,
+    #     reflecting LCC-led (narrow-body) growth -- the Changi +5% assumption.
+    if med_up > 0:
+        heavies = [f for f in flights if f["wake"] == "H"]
+        n = int(round(len(heavies) * med_up))
+        for f in sorted(heavies, key=lambda x: x["sched_sec"], reverse=True)[:n]:
+            f["wake"] = "M"
+
+    # (2) Movement uplift: clone a fraction of flights (offset by +30 min, new
+    #     callsign) to add the forecast extra traffic while keeping the shape.
+    if move_up > 0:
+        base = list(flights)
+        n = int(round(len(base) * move_up))
+        step = max(1, len(base) // n) if n else 1
+        added = 0
+        for i in range(0, len(base), step):
+            if added >= n:
+                break
+            src = base[i]
+            clone = dict(src)
+            clone["flight_no"] = src["flight_no"] + "X"            # unique callsign
+            clone["sched_sec"] = min(src["sched_sec"] + 1800, OP_END_S)  # +30 min
+            flights.append(clone)
+            added += 1
+
     return flights
 
 # ============================================================================
@@ -142,7 +196,12 @@ class Runway:
 # 5. RUNWAY-ASSIGNMENT POLICIES  (one per scenario)
 # ============================================================================
 def pol_single(f, rwys):            return RWY_EAST                # S0: everything east
-def pol_mixed(f, rwys):             return None                    # S2: earliest-available
+def pol_mixed_relaxed(f, rwys):    return None                    # S2A: earliest-available (apron rule relaxed)
+def pol_mixed_apron(f, rwys):                                     # S2B: apron rule enforced
+    # AIP AD2.20 1.3: East apron (domestic) -> 16L/34R; West apron (intl) ->
+    # 16R/34L, "in principle". Applied here to BOTH arrivals and departures.
+    # (sector is "DOM" or "INT"; anything not DOM is treated as West apron.)
+    return RWY_EAST if f["sector"] == "DOM" else RWY_WEST
 def pol_segregated(f, rwys):                                      # S1 (AIP as-built)
     if f["movement"] == "ARR": return RWY_EAST                     #   all arrivals east
     return RWY_EAST if f["sector"] == "DOM" else RWY_WEST          #   deps by apron side
@@ -156,27 +215,80 @@ def pol_dedicated_medium(f, rwys):                               # S4
     return RWY_EAST                                                #   deps east
 
 POLICIES = {
-    "S0_SINGLE": pol_single, "S1_SEGREGATED": pol_segregated,
-    "S2_MIXED": pol_mixed, "S3_SEMI_MIXED": pol_semi_mixed,
+    "S0_SINGLE": pol_single,
+    "S1_SEGREGATED": pol_segregated,
+    "S2A_MIXED_RELAXEDAPRONRULES": pol_mixed_relaxed,   # apron convention lifted (ceiling)
+    "S2B_MIXED_CURRENTAPRONRULES": pol_mixed_apron,     # apron convention enforced (current)
+    "S3_SEMI_MIXED": pol_semi_mixed,
     "S4_DEDICATED_MEDIUM": pol_dedicated_medium,
 }
 
 # ============================================================================
+# 5b. ARRIVAL-DEPENDENCY CONSTRAINT  (Phase C correctness fix)
+# ============================================================================
+# Fukuoka's runways are 211 m apart -- below the 762 m / 2,500 ft floor for ANY
+# simultaneous dual-runway arrivals (ICAO Doc 9643 / FAA AIM; see
+# docs/REFERENCES.md). So NO two arrivals may land at the same time on 16L and
+# 16R. We model the two runways as sharing ONE serialized arrival stream: a
+# landing on either runway must be wake-separated behind the previous landing
+# on EITHER runway. Departures are NOT constrained this way (arrivals-only, per
+# the project decision).
+class ArrivalStream:
+    """Single shared landing stream across both runways (no simultaneous arr)."""
+    def __init__(self):
+        self.free_at = 0.0          # earliest time the NEXT arrival may land
+        self.last_wake = None       # wake cat of the previous arrival (any runway)
+
+    def earliest(self, f):
+        """Earliest landing time for arrival f given the last arrival anywhere."""
+        if self.last_wake is None:
+            gap = 0.0
+        else:
+            gap = arrival_gap_s(self.last_wake, f["wake"])          # wake in-trail
+        return max(self.free_at + gap, f["sched_sec"])
+
+    def commit(self, f, t):
+        self.free_at = t + ROT_S                                   # runway occupied
+        self.last_wake = f["wake"]
+
+
+# ============================================================================
 # 6. SEQUENCER  (first-come-first-served through the chosen policy)
 # ============================================================================
-def sequence(flights, scenario):
+def sequence(flights, scenario, enforce_arrival_dependency=True):
+    """
+    Assign every movement to a runway and a time.
+
+    enforce_arrival_dependency : if True (default, Phase C), all arrivals share
+        one serialized stream so two landings can never coincide across the two
+        close-parallel runways. Set False to reproduce the Phase B behaviour.
+    """
     single = (scenario == "S0_SINGLE")
     rwys = {RWY_EAST: Runway(RWY_EAST)}
     if not single:
         rwys[RWY_WEST] = Runway(RWY_WEST)
+    arr_stream = ArrivalStream()                                   # shared landing stream
     policy = POLICIES[scenario]
+
     for f in sorted(flights, key=lambda x: x["sched_sec"]):
         choice = policy(f, rwys)
-        if choice is None:                                         # S2: earliest-available
+        if choice is None:                                         # S2A: earliest-available
             choice = min(rwys, key=lambda r: rwys[r].earliest(f))
         elif choice not in rwys:                                   # single-rwy fallback
             choice = RWY_EAST
-        rwys[choice].assign(f, rwys[choice].earliest(f))
+        rwy = rwys[choice]
+
+        # the runway's own slot (wake/ROT behind the last mover on THAT runway)
+        t = rwy.earliest(f)
+
+        # arrivals also obey the shared-stream constraint: no simultaneous
+        # landing on the other runway. Take the later of the two times.
+        if f["movement"] == "ARR" and enforce_arrival_dependency and not single:
+            t = max(t, arr_stream.earliest(f))
+
+        rwy.assign(f, t)
+        if f["movement"] == "ARR":
+            arr_stream.commit(f, t)                                # advance shared stream
     return rwys
 
 # ============================================================================
@@ -280,8 +392,9 @@ def run_bluesky(scn_path, step_dt=5):
 # ============================================================================
 # 9. OPTIONAL: write per-flight results back to CSV
 # ============================================================================
-def save_results(flights, scenario):
-    path = os.path.join(BASE_DIR, f"results_{scenario}.csv")
+def save_results(flights, scenario, year="2023"):
+    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    path = os.path.join(BASE_DIR, f"results_{tag}.csv")
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["flight_no", "movement", "sector", "wake",
@@ -295,21 +408,38 @@ def save_results(flights, scenario):
 # ============================================================================
 # 9b. SUMMARY ACROSS SCENARIOS (the before/after comparison)
 # ============================================================================
-def write_comparison(all_metrics):
+def write_comparison(all_metrics, year="2023"):
     """Write one comparison CSV: one row per scenario, key metrics side by side."""
-    path = os.path.join(BASE_DIR, "comparison_all_scenarios.csv")
+    tag = "" if year == "2023" else f"_{year}"
+    path = os.path.join(BASE_DIR, f"comparison_all_scenarios{tag}.csv")
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
-        w.writerow(["scenario", "total", "arrivals", "departures",
+        w.writerow(["scenario", "year", "total", "arrivals", "departures",
                     "avg_dep_delay_s", "avg_arr_hold_s",
                     "max_dep_delay_s", "max_arr_hold_s",
                     "peak_demand_hour", "peak_demand_count", "runway_load"])
         for m in all_metrics:
-            w.writerow([m["scenario"], m["total"], m["arr"], m["dep"],
+            w.writerow([m["scenario"], year, m["total"], m["arr"], m["dep"],
                         round(m["avg_dep"]), round(m["avg_arr"]),
                         round(m["max_dep"]), round(m["max_arr"]),
                         f"{m['peak_hr']:02d}:00", m["peak_cnt"], m["load"]])
     print(f"\nComparison summary written: {path}")
+
+
+def print_comparison_table(all_metrics, year="2023"):
+    """Print a readable side-by-side comparison table to the console."""
+    mins = lambda s: f"{int(round(s))//60}m{int(round(s))%60:02d}s"
+    print("\n" + "=" * 78)
+    print(f"  SIDE-BY-SIDE COMPARISON  (year {year})")
+    print("=" * 78)
+    hdr = f"{'scenario':<22}{'total':>6}{'avg dep':>10}{'avg arr':>10}{'max dep':>10}{'max arr':>10}"
+    print(hdr)
+    print("-" * 78)
+    for m in all_metrics:
+        print(f"{m['scenario']:<22}{m['total']:>6}"
+              f"{mins(m['avg_dep']):>10}{mins(m['avg_arr']):>10}"
+              f"{mins(m['max_dep']):>10}{mins(m['max_arr']):>10}")
+    print("-" * 78)
 
 
 def collect_metrics(flights, rwys, scenario):
@@ -332,18 +462,19 @@ def collect_metrics(flights, rwys, scenario):
     }
 
 
-def run_one(scenario, do_bluesky=False, do_save=False):
+def run_one(scenario, year="2023", do_bluesky=False, do_save=False):
     """Run a single scenario: sequence, report, write .scn, optional sim/save."""
-    flights = load_flights(INPUT_CSV)                           # fresh data each run
-    rwys = sequence(flights, scenario)
+    flights = load_flights(INPUT_CSV, year=year)               # fresh data each run
+    rwys = sequence(flights, scenario)                         # arrival-dependency on
     report(flights, rwys, scenario)
-    scn = os.path.join(BASE_DIR, f"{scenario}.scn")
+    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    scn = os.path.join(BASE_DIR, f"{tag}.scn")
     write_scn(flights, scn)
     print(f"\nBlueSky scenario written: {scn}")
     if do_bluesky:
         run_bluesky(scn)
     if do_save:
-        save_results(flights, scenario)
+        save_results(flights, scenario, year=year)
     return collect_metrics(flights, rwys, scenario)
 
 # ============================================================================
@@ -352,21 +483,29 @@ def run_one(scenario, do_bluesky=False, do_save=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", default="S1_SEGREGATED", choices=list(POLICIES))
+    ap.add_argument("--year", default="2023", choices=list(GROWTH),
+                    help="traffic year: 2023 (present), 2030 or 2035 (growth)")
     ap.add_argument("--all", action="store_true",
                     help="run EVERY scenario, save each + a comparison CSV")
+    ap.add_argument("--all-years", action="store_true",
+                    help="with --all, also run 2030 and 2035 growth years")
     ap.add_argument("--bluesky", action="store_true", help="also run headless BlueSky")
     ap.add_argument("--save", action="store_true", help="write per-flight results CSV")
     args = ap.parse_args()
 
     if args.all:
-        # run all five scenarios, save each result, then the comparison summary
-        all_metrics = []
-        for sc in POLICIES:                                     # S0..S4 in order
-            all_metrics.append(run_one(sc, do_bluesky=args.bluesky, do_save=True))
-            print()                                             # blank line between runs
-        write_comparison(all_metrics)
+        years = list(GROWTH) if args.all_years else [args.year]
+        for yr in years:                                        # 2023 (+2030,2035)
+            all_metrics = []
+            for sc in POLICIES:                                 # S0..S4 in order
+                all_metrics.append(run_one(sc, year=yr,
+                                           do_bluesky=args.bluesky, do_save=True))
+                print()
+            write_comparison(all_metrics, year=yr)
+            print_comparison_table(all_metrics, year=yr)        # console table (#3)
     else:
-        run_one(args.scenario, do_bluesky=args.bluesky, do_save=args.save)
+        run_one(args.scenario, year=args.year,
+                do_bluesky=args.bluesky, do_save=args.save)
 
 
 if __name__ == "__main__":
