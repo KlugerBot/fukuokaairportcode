@@ -9,12 +9,15 @@ Run:  python src/make_findings_doc.py
 Out:  <base dir>/output/Fukuoka_Findings.docx
 """
 
+import os
+
 from docx import Document
-from docx.shared import Pt
+from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from paths import out
+from paths import out, output_dir
 
 OUT = out("Fukuoka_Findings.docx")
+FIG_DIR = os.path.join(output_dir(), "figures")   # PNGs written by make_charts.py
 
 doc = Document()
 doc.styles["Normal"].font.name = "Calibri"
@@ -26,6 +29,24 @@ def h2(t): return doc.add_heading(t, level=2)
 def para(t, b=False, i=False):
     p = doc.add_paragraph(); r = p.add_run(t); r.bold = b; r.italic = i; return p
 def bullet(t): return doc.add_paragraph(t, style="List Bullet")
+
+
+def figure(filename, caption, width_in=6.2):
+    """Embed a PNG from output/figures/ with an italic caption.
+
+    If the figure is missing (charts not generated yet), insert a placeholder
+    note instead of failing, so the doc still builds. Regenerate figures with:
+        python make_charts.py
+    """
+    path = os.path.join(FIG_DIR, filename)
+    if os.path.isfile(path):
+        p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
+        p.add_run().add_picture(path, width=Inches(width_in))
+    else:
+        para(f"[figure {filename} not found — run: python make_charts.py]", i=True)
+    cap = doc.add_paragraph(); cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+    cap.add_run(caption).italic = True
+    return cap
 
 
 def table(headers, rows):
@@ -79,6 +100,11 @@ para("Peak demand is 36 movements/hour at 09:00 in every scenario. All six "
      "ceiling), S2B enforces it (current practice). The gap between them is "
      "the cost of the convention — about 2m54s of departure delay today.")
 
+figure("fig1_present_day_delays.png",
+       "Figure 1. Present-day (June 2023) average departure and arrival delay "
+       "by scenario. S2A (apron relaxed) is the lowest; S2B (apron enforced) "
+       "sits close to the as-built S1.")
+
 # ---------------------------------------------------------------------------
 # 2. GROWTH RESULTS
 # ---------------------------------------------------------------------------
@@ -103,6 +129,21 @@ para("Daily movements grow 455 → 491 (2030) → 505 (2035). The cost of the "
      "apron convention (S2B − S2A, avg departure delay) widens with traffic: "
      "+2m54s in 2023, +4m53s in 2030, +5m17s in 2035 — the busier the airport, "
      "the more the convention constrains it.")
+
+figure("fig2_delay_vs_year.png",
+       "Figure 2. Average delay (departure/arrival mean) versus forecast "
+       "traffic growth. The single runway (S0) climbs steeply; S2A and S3 stay "
+       "near-flat, showing the most headroom under growth.")
+
+figure("fig3_apron_cost.png",
+       "Figure 3. Cost of the apron-side convention: S2A (relaxed) versus S2B "
+       "(enforced) average departure delay. The gap widens from +2.9 min "
+       "(2023) to +5.3 min (2035).")
+
+figure("fig4_hourly_profile.png",
+       "Figure 4. Hourly scheduled demand versus served throughput for S2A in "
+       "2035. Throughput tracks demand and clears the peak-hour backlog, "
+       "touching the two-runway benchmark (40/hr) at 09:00 and 11:00.")
 
 # ---------------------------------------------------------------------------
 # 3. KEY FINDINGS
