@@ -184,6 +184,25 @@ def fig_hourly_profile(scenario, year):
     if not os.path.isfile(path):
         print(f"  (skip fig4: {path} not found; run with --save)")
         return None
+    hours, dvals, svals = _hourly_counts(path)
+    if hours is None:
+        print(f"  (skip fig4: {path} not found; run with --save)")
+        return None
+
+    fig, ax = plt.subplots(figsize=(11, 6))
+    _draw_hourly(ax, hours, dvals, svals, legend=True)
+    ax.set_xlabel("Hour of day (JST)"); ax.set_ylabel("Movements")
+    ax.set_title(f"Hourly demand vs served - {scenario} ({year})")
+    out = os.path.join(FIG_DIR, "fig4_hourly_profile.png")
+    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def _hourly_counts(path):
+    """Return (hours, demand_vals, served_vals) from a per-flight results CSV,
+    or (None, None, None) if the file is missing."""
+    if not os.path.isfile(path):
+        return None, None, None
     demand, served = {}, {}
     with open(path, newline="", encoding="utf-8") as fh:
         for r in csv.DictReader(fh):
@@ -192,24 +211,78 @@ def fig_hourly_profile(scenario, year):
             demand[dh] = demand.get(dh, 0) + 1
             served[ah] = served.get(ah, 0) + 1
     hours = sorted(set(demand) | set(served))
-    dvals = [demand.get(h, 0) for h in hours]
-    svals = [served.get(h, 0) for h in hours]
-    x = range(len(hours))
-    w = 0.4
+    return hours, [demand.get(h, 0) for h in hours], [served.get(h, 0) for h in hours]
 
-    fig, ax = plt.subplots(figsize=(11, 6))
+
+def _draw_hourly(ax, hours, dvals, svals, legend=False):
+    """Draw one demand-vs-served hourly bar pair onto a given axis."""
+    x = range(len(hours)); w = 0.4
     ax.bar([i - w / 2 for i in x], dvals, w, label="Scheduled demand",
            color="#8893a8")
     ax.bar([i + w / 2 for i in x], svals, w, label="Served (throughput)",
            color="#2c6fbb")
     ax.axhline(40, ls="--", color="#b4443c", lw=1,
                label="Two-runway benchmark (40/hr)")
-    ax.set_xticks(list(x)); ax.set_xticklabels([f"{h:02d}" for h in hours])
-    ax.set_xlabel("Hour of day (JST)"); ax.set_ylabel("Movements")
-    ax.set_title(f"Hourly demand vs served - {scenario} ({year})")
-    ax.legend(); ax.grid(axis="y", alpha=0.3)
-    out = os.path.join(FIG_DIR, "fig4_hourly_profile.png")
-    fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+    ax.set_xticks(list(x)); ax.set_xticklabels([f"{h:02d}" for h in hours], fontsize=8)
+    ax.grid(axis="y", alpha=0.3)
+    if legend:
+        ax.legend()
+
+
+def _results_path(scenario, year):
+    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    return os.path.join(BASE_DIR, f"results_{tag}.csv")
+
+
+def fig_hourly_per_scenario(year):
+    """One hourly-profile PNG per scenario for a given year. Returns list."""
+    written = []
+    for s in ORDER:
+        path = _results_path(s, year)
+        hours, dvals, svals = _hourly_counts(path)
+        if hours is None:
+            print(f"  (skip {s} {year}: {os.path.basename(path)} not found; run with --save)")
+            continue
+        fig, ax = plt.subplots(figsize=(11, 6))
+        _draw_hourly(ax, hours, dvals, svals, legend=True)
+        ax.set_xlabel("Hour of day (JST)"); ax.set_ylabel("Movements")
+        ax.set_title(f"Hourly demand vs served - {s} ({year})")
+        out = os.path.join(FIG_DIR, f"fig4_hourly_{s}_{year}.png")
+        fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
+        written.append(out)
+    return written
+
+
+def fig_hourly_grid(year):
+    """One combined 2x3 grid PNG with every scenario's hourly profile (one year)."""
+    panels = []
+    for s in ORDER:
+        hours, dvals, svals = _hourly_counts(_results_path(s, year))
+        if hours is not None:
+            panels.append((s, hours, dvals, svals))
+    if not panels:
+        print(f"  (skip grid {year}: no results CSVs found; run with --save)")
+        return None
+
+    ncol = 3
+    nrow = (len(panels) + ncol - 1) // ncol
+    fig, axes = plt.subplots(nrow, ncol, figsize=(5.2 * ncol, 3.4 * nrow),
+                             squeeze=False)
+    # shared y-limit so panels are visually comparable
+    ymax = max(max(max(d), max(sv)) for _, _, d, sv in panels) * 1.08
+    for idx, (s, hours, dvals, svals) in enumerate(panels):
+        ax = axes[idx // ncol][idx % ncol]
+        _draw_hourly(ax, hours, dvals, svals, legend=(idx == 0))
+        ax.set_ylim(0, ymax)
+        ax.set_title(SHORT[s].replace("\n", " "), fontsize=10)
+    # hide any unused panels
+    for j in range(len(panels), nrow * ncol):
+        axes[j // ncol][j % ncol].axis("off")
+    fig.suptitle(f"Hourly demand vs served - all scenarios ({year})",
+                 fontsize=13)
+    fig.supxlabel("Hour of day (JST)"); fig.supylabel("Movements")
+    out = os.path.join(FIG_DIR, f"fig4_hourly_grid_{year}.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.97]); fig.savefig(out, dpi=200); plt.close(fig)
     return out
 
 
@@ -217,9 +290,12 @@ def fig_hourly_profile(scenario, year):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--profile-scenario", default="S2A_MIXED_RELAXEDAPRONRULES",
-                    help="scenario key for the hourly profile (fig 4)")
+                    help="scenario key for the single hourly profile (fig 4)")
     ap.add_argument("--profile-year", default="2035", choices=YEARS,
-                    help="year for the hourly profile (fig 4)")
+                    help="year for the single hourly profile (fig 4)")
+    ap.add_argument("--hourly-years", nargs="*", default=YEARS, choices=YEARS,
+                    help="years to produce per-scenario + grid hourly profiles for "
+                         "(default: all three)")
     args = ap.parse_args()
 
     data = load_all_years()
@@ -229,6 +305,15 @@ def main():
                fig_hourly_profile(args.profile_scenario, args.profile_year)):
         if fn:
             print("  wrote", os.path.basename(fn))
+
+    # Figure 4 family: per-scenario PNGs + one combined grid, per year.
+    for yr in args.hourly_years:
+        for fn in fig_hourly_per_scenario(yr):
+            print("  wrote", os.path.basename(fn))
+        grid = fig_hourly_grid(yr)
+        if grid:
+            print("  wrote", os.path.basename(grid))
+
     print("Done.")
 
 

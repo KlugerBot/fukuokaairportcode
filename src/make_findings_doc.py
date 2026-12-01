@@ -145,6 +145,12 @@ figure("fig4_hourly_profile.png",
        "2035. Throughput tracks demand and clears the peak-hour backlog, "
        "touching the two-runway benchmark (40/hr) at 09:00 and 11:00.")
 
+figure("fig4_hourly_grid_2035.png",
+       "Figure 5. Hourly demand versus served, all six scenarios in 2035 "
+       "(shared scale). S0, S1 and S2B push unserved movements past the 22:00 "
+       "curfew (a visible spillover bar); S2A, S3 and S4 clear every hour "
+       "within the operating day.", width_in=6.6)
+
 # ---------------------------------------------------------------------------
 # 3. KEY FINDINGS
 # ---------------------------------------------------------------------------
