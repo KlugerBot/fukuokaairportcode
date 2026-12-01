@@ -13,8 +13,9 @@ Out:  output/Fukuoka_Runway_Capacity_Study.docx
 from docx import Document
 from docx.shared import Pt, RGBColor, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from paths import out                   # base-dir-aware output path
 
-OUT = "../output/Fukuoka_Runway_Capacity_Study.docx"
+OUT = out("Fukuoka_Runway_Capacity_Study.docx")
 
 doc = Document()
 

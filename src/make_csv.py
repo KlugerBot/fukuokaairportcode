@@ -26,8 +26,9 @@ import csv
 from collections import defaultdict
 from flight_data import build_flights
 from aircraft_types import assign_type  # fleet-based wake-category classifier
+from paths import out                   # base-dir-aware output path
 
-OUT = "../output/fukuoka_schedule_june2023.csv"
+OUT = out("fukuoka_schedule_june2023.csv")
 
 
 def flight_list_rows():
