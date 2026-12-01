@@ -46,8 +46,9 @@ def table(headers, rows):
 # ---------------------------------------------------------------------------
 doc.add_heading("Fukuoka Airport Runway-Capacity Simulation — Findings", level=0)
 sub = doc.add_paragraph(); sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-sub.add_run("BlueSky-based study. June 2023 schedule, five runway scenarios "
-            "S0–S4, three traffic levels (2023 / 2030 / 2035).").italic = True
+sub.add_run("BlueSky-based study. June 2023 schedule, six runway scenarios "
+            "(S0, S1, S2A, S2B, S3, S4), three traffic levels "
+            "(2023 / 2030 / 2035).").italic = True
 doc.add_paragraph()
 para("Scope note: delays are measured against each flight's scheduled time, "
      "using ICAO Doc 4444 wake-separation minima. All arrivals obey a single "
@@ -65,13 +66,18 @@ table(
     [
         ["S0 SINGLE", "all on 16L (1 runway)", "9m52s", "9m33s", "27m38s"],
         ["S1 SEGREGATED (as-built)", "arr → 16L; intl dep → 16R", "4m42s", "5m58s", "17m42s"],
-        ["S2 MIXED", "both runways, both uses", "1m24s", "3m04s", "11m33s"],
+        ["S2A MIXED (apron relaxed)", "any flight → either runway", "1m24s", "3m04s", "11m33s"],
+        ["S2B MIXED (apron enforced)", "DOM → 16L; INT → 16R (arr & dep)", "4m18s", "5m12s", "15m25s"],
         ["S3 SEMI-MIXED", "arr → 16L; dep → 16R + overflow", "4m57s", "2m47s", "17m58s"],
         ["S4 DEDICATED-MEDIUM", "med arr → 16R; heavy arr → 16L", "4m43s", "4m45s", "20m36s"],
     ],
 )
-para("Peak demand is 36 movements/hour at 09:00 in every scenario. All five "
-     "process the same 455 movements (227 arrivals, 228 departures).")
+para("Peak demand is 36 movements/hour at 09:00 in every scenario. All six "
+     "process the same 455 movements (227 arrivals, 228 departures). S2A and "
+     "S2B are the same MIXED operation under two runway-assignment policies: "
+     "S2A lifts the apron-side convention (the operational-improvement "
+     "ceiling), S2B enforces it (current practice). The gap between them is "
+     "the cost of the convention — about 2m54s of departure delay today.")
 
 # ---------------------------------------------------------------------------
 # 2. GROWTH RESULTS
@@ -87,12 +93,16 @@ table(
     [
         ["S0 SINGLE", "9m52 / 9m33", "30m57 / 32m43", "38m52 / 43m40"],
         ["S1 SEGREGATED", "4m42 / 5m58", "10m28 / 12m08", "14m55 / 18m51"],
-        ["S2 MIXED", "1m24 / 3m04", "1m49 / 3m23", "1m46 / 3m37"],
+        ["S2A MIXED (apron relaxed)", "1m24 / 3m04", "1m49 / 3m23", "1m46 / 3m37"],
+        ["S2B MIXED (apron enforced)", "4m18 / 5m12", "6m42 / 6m58", "7m03 / 7m39"],
         ["S3 SEMI-MIXED", "4m57 / 2m47", "6m48 / 3m06", "6m05 / 3m14"],
         ["S4 DEDICATED-MEDIUM", "4m43 / 4m45", "6m28 / 5m55", "6m46 / 6m15"],
     ],
 )
-para("Daily movements grow 455 → 491 (2030) → 505 (2035).")
+para("Daily movements grow 455 → 491 (2030) → 505 (2035). The cost of the "
+     "apron convention (S2B − S2A, avg departure delay) widens with traffic: "
+     "+2m54s in 2023, +4m53s in 2030, +5m17s in 2035 — the busier the airport, "
+     "the more the convention constrains it.")
 
 # ---------------------------------------------------------------------------
 # 3. KEY FINDINGS
@@ -107,12 +117,12 @@ para("The single-runway baseline (S0) already averages about 10 minutes of "
      "was essential, not optional.")
 
 h2("Finding 2 — Phase C fixed the simultaneous-landing artifact")
-para("In the earlier Phase B model, S2 MIXED let two aircraft land on 16L and "
+para("In the earlier Phase B model, MIXED let two aircraft land on 16L and "
      "16R at the same instant. Fukuoka's runways are only 211 m apart — below "
      "the 762 m / 2,500 ft floor for ANY simultaneous dual-runway arrivals. "
      "Phase C now serialises all arrivals into one shared landing stream, so no "
-     "two landings can coincide. S2's arrival holding corrected from an "
-     "unrealistic 0m48s to a legal 3m04s. The other scenarios already "
+     "two landings can coincide. The MIXED arrival holding corrected from an "
+     "unrealistic 0m48s to a legal 3m04s (S2A). The other scenarios already "
      "serialised arrivals, so their numbers barely moved — confirming the fix "
      "is targeted and correct.")
 
@@ -124,13 +134,20 @@ para("S3 SEMI-MIXED and S4 DEDICATED-MEDIUM hold up best as traffic grows. S3 "
      "arrivals, mirroring the Changi study's best scenario. These are the "
      "genuinely realisable improvements for the 211 m close-parallel geometry.")
 
-h2("Finding 4 — S2 MIXED still looks lowest, with a caveat")
-para("Even after the fix, S2 shows the lowest delays, because it still spreads "
-     "DEPARTURES optimally across both runways while arrivals are serialised. "
-     "S2 is now physically legal but remains an optimistic upper bound: it "
-     "assumes free interleaving that real tower procedures and the "
-     "apron-side runway assignment (AIP AD2.20) do not fully allow. It is best "
-     "read as a theoretical ceiling, not an operational recommendation.")
+h2("Finding 4 — The apron-side convention has a measurable, growing cost")
+para("S2A and S2B isolate one variable: the apron-side runway assignment in "
+     "AIP AD2.20 §1.3 (East apron/domestic → 16L/34R, West apron/international "
+     "→ 16R/34L). S2B enforces it (current practice); S2A relaxes it and lets "
+     "any flight use whichever runway is free. Both obey the same hard "
+     "constraints — wake separation and the serialized arrival stream — so the "
+     "difference between them is purely the price of the convention: +2m54s "
+     "average departure delay today, widening to +5m17s by 2035. The "
+     "convention is not a safety regulation: the AIP itself assigns runways "
+     "\u201cin principle unless otherwise required by ATC,\u201d so relaxing it "
+     "is operationally legitimate (ATC exercising that override at scale), not "
+     "a rule breach. S2A is therefore a realistic operational-improvement "
+     "ceiling, and its gap over S2B is the headroom a more flexible "
+     "ground-movement policy could recover — a gain that grows with traffic.")
 
 h2("Finding 5 — Model reproduces the official capacity picture")
 para("Present-day peak demand (36/hr at 09:00) sits above the current "
