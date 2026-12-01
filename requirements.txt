@@ -1,0 +1,5 @@
+# Fukuoka runway-capacity study dependencies
+bluesky-simulator==1.1.1   # TU Delft ATM simulator (headless-capable)
+python-docx                # Word presentation document generation
+openpyxl                   # Excel (.xlsx) flight workbook generation
+pymupdf                    # PDF text extraction (AIP parsing)
