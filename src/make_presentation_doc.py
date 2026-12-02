@@ -111,10 +111,9 @@ table(
     ],
 )
 para("Runway centre-line spacing, computed directly from the AIP AD2.12 "
-     "threshold coordinates, is 211 m. The two thresholds are side-by-side "
-     "(about 1 m along-track offset), i.e. effectively not staggered. This "
-     "211 m figure is the single most important geometric fact in the study "
-     "(see Section 3).")
+     "threshold coordinates, is 210.6 m (≈ 691 ft). This spacing figure — and "
+     "the fact that 16R currently has Nil approach lighting — are the two most "
+     "important facts in the study (see Section 3).")
 
 h2("1.2 Operating constraints")
 bullet("Operating hours 07:00–22:00 JST; no take-off or landing 2200–0700 JST "
@@ -167,32 +166,37 @@ para("In plain terms: almost all landings go to the east runway (16L/34R); the "
 # ===========================================================================
 # 3. THE GEOMETRY CONSTRAINT
 # ===========================================================================
-h1("3. The Decisive Constraint: 211 m Spacing")
+h1("3. The Decisive Constraint: 210.6 m Spacing")
 
-para("Whether the two runways can be used simultaneously for arrivals depends "
-     "entirely on their spacing. The regulatory thresholds are:")
+para("What the two runways can and cannot do for arrivals depends entirely on "
+     "their 210.6 m spacing. The regulatory thresholds (FAA AIM Ch.5 §4) are:")
 table(
     ["Operation", "Required centre-line spacing", "Source"],
     [
-        ["Independent parallel approaches", "≥ 1,035 m (3,400 ft)", "ICAO Doc 9643 (SOIR)"],
-        ["Independent close-parallel (PRM)", "762–1,310 m (2,500–4,300 ft)", "SKYbrary / FAA PRM"],
-        ["Dependent parallel approaches (diagonal)", "≥ 2,500 ft (762 m)", "FAA AIM; ICAO Doc 9643"],
-        ["FUK actual spacing", "211 m (≈ 692 ft)", "Computed from AIP AD2.12"],
+        ["Independent simultaneous parallel approaches", "≥ 4,300 ft (1,310 m)", "FAA AIM 5-4-15"],
+        ["Dependent parallel, 1.0 NM diagonal stagger", "2,500–3,600 ft", "FAA AIM 5-4-14(c)"],
+        ["Dependent parallel, 1.5 NM diagonal stagger", "< 2,500 ft (when authorized)", "FAA AIM 5-4-14(e)"],
+        ["FUK actual spacing", "210.6 m (≈ 691 ft)", "Computed from AIP AD2.12"],
     ],
 )
-para("At 211 m, Fukuoka is below even the 762 m / 2,500 ft floor for ANY "
-     "simultaneous dual-runway arrivals — independent OR dependent. This is "
-     "exactly why the AIP routes all arrivals to a single runway. Consequences "
-     "for the model:")
-bullet("Independent-runway scenarios (the Changi 2d/2e family) are physically "
-       "impossible at FUK and are excluded.")
-bullet("Simultaneous dual-runway landings are NOT credited. Arrivals are "
-       "modelled in-trail on one arrival runway; the second runway’s capacity "
-       "value is parallel DEPARTURE throughput.")
-bullet("Capacity gains must therefore come from smarter dependent-mode "
-       "scheduling (segregating arrivals vs departures, or dedicating a runway "
-       "to Medium arrivals to cut wake gaps) — precisely the Changi scenarios "
-       "that do NOT rely on independence.")
+para("At 210.6 m, Fukuoka is far below the 4,300 ft floor for INDEPENDENT "
+     "simultaneous parallel approaches (AIM 5-4-15), so those are excluded. "
+     "However, AIM 5-4-14(e) explicitly PERMITS DEPENDENT STAGGERED parallel "
+     "approaches to runways spaced under 2,500 ft, using a 1.5 NM diagonal and "
+     "glideslope descent for wake mitigation, when specifically authorized. So "
+     "dual-runway arrivals ARE regulation-legal — provided they are staggered, "
+     "not simultaneous, and 16R is suitably equipped. Consequences for the "
+     "model:")
+bullet("Independent-runway scenarios (the Changi 2d/2e family) require ≥4,300 ft "
+       "and are physically impossible at FUK — excluded.")
+bullet("Dependent STAGGERED dual-runway arrivals ARE credited, modelled with a "
+       "1.5 NM diagonal across 16L/16R (an arrival on one runway must be ≥1.5 NM "
+       "behind the last arrival on the other). This replaces the earlier, "
+       "over-conservative ‘single serialized arrival runway’ assumption.")
+bullet("A further constraint is EQUIPMENT: 16R currently has Nil approach "
+       "lighting, so as-equipped it is departures-only (the current AIP mode). "
+       "Scenarios that land on 16R are ‘16R-equipped’ counterfactuals that "
+       "quantify the benefit of installing approach aids on 16R.")
 
 # ===========================================================================
 # 4. THE CHANGI PAPER AND HOW IT MAPS TO FUK
@@ -208,18 +212,20 @@ para("Tee & Zhong (2018) used the fast-time simulator AirTOp to test eight "
      "because they minimise wake-turbulence separation and arrival holding.")
 
 para("Changi’s two runways are 1.64 km apart (independent-capable). Fukuoka’s "
-     "are 211 m apart (dependent only). The table below ports each Changi "
-     "scenario to FUK:")
+     "are 210.6 m apart — far too close for independent operation, but "
+     "dependent STAGGERED parallel arrivals are permitted (FAA AIM 5-4-14(e), "
+     "1.5 NM diagonal, when authorized and 16R is equipped). The table below "
+     "ports each Changi scenario to FUK:")
 table(
     ["Changi scenario", "Idea", "Applicable to FUK?"],
     [
-        ["1a Segregated parallel", "1 rwy arr, 1 rwy dep (dependent)", "YES — matches FUK’s real AIP mode"],
-        ["1b Mixed parallel", "both rwys mixed (dependent)", "YES — experimental alternative"],
+        ["1a Segregated parallel", "1 rwy arr, 1 rwy dep (dependent)", "YES — modellable"],
+        ["1b Mixed parallel", "both rwys mixed (dependent, staggered)", "YES — dependent staggered, 16R-equipped"],
         ["2a/2b Future traffic", "1a/1b re-run with growth", "YES"],
-        ["2c Semi-mixed", "1 rwy arrivals; other rwy deps + overflow arr", "YES — strong candidate for FUK"],
-        ["2d Mixed independent", "both rwys independent", "NO — needs ≥762 m; FUK is 211 m"],
+        ["2c Semi-mixed", "1 rwy arrivals; other rwy deps + overflow arr", "YES — the current FUK AIP mode (as-equipped)"],
+        ["2d Mixed independent", "both rwys independent", "NO — needs ≥4,300 ft (AIM 5-4-15); FUK is 210.6 m"],
         ["2e Semi-mixed independent", "independent variant", "NO — same reason"],
-        ["2f Dedicated medium-arrival rwy", "cut wake gaps on one rwy", "PARTIAL — concept ports under DEPENDENT ops only"],
+        ["2f Dedicated medium-arrival rwy", "cut wake gaps on one rwy", "YES — under DEPENDENT staggered ops, 16R-equipped"],
     ],
 )
 
@@ -229,31 +235,37 @@ table(
 h1("5. Our Scenario Set and Research Logic")
 
 para("Research question: Fukuoka’s second runway is already built but too close "
-     "for independent operation. Given that constraint, which runway-operating "
-     "strategy maximises the number of movements the airport can serve in the "
-     "peak period — and can we beat the ‘as-built’ segregated mode? We "
-     "replicate only the Changi scenarios that are permitted by regulation and "
-     "possible by geometry.")
+     "for independent operation, AND 16R currently has Nil approach lighting "
+     "(departures-only). Given those constraints, which runway-operating "
+     "strategy maximises the movements the airport can serve in the peak period "
+     "— and how much would equipping 16R for arrivals buy? We replicate only "
+     "the Changi scenarios permitted by regulation and geometry.")
 
 table(
     ["Our name", "Changi origin", "What it tests"],
     [
-        ["S0 — SINGLE", "pre-2025 baseline", "One runway (16/34), all traffic. The ‘before’."],
-        ["S1 — SEGREGATED (as-built)", "1a", "AIP reality: arrivals→16L/34R; west deps→16R/34L."],
-        ["S2A — MIXED (apron relaxed)", "1b", "Both runways mixed, apron-side convention lifted: any flight may use either runway (earliest-available). The operational-improvement ceiling."],
-        ["S2B — MIXED (apron enforced)", "1b", "Both runways mixed, apron-side convention kept (current practice): east-apron (domestic)→16L/34R, west-apron (intl)→16R/34L, arrivals and departures."],
-        ["S3 — SEMI-MIXED", "2c", "Arrivals→16L/34R; 16R/34L takes all deps + overflow arrivals."],
-        ["S4 — DEDICATED-MEDIUM", "2f (dependent)", "One runway dedicated to Medium arrivals to reduce wake gaps."],
+        ["S0 — SINGLE (pre-2025)", "baseline", "One runway (16/34), all traffic. Historical ‘before’."],
+        ["S1 — CURRENT AIP (semi-mixed)", "2c", "Published mode today (as-equipped): 16L all arrivals + east-apron deps; 16R west-apron deps only (Nil lighting → no arrivals)."],
+        ["S2 — DEPENDENT-STAGGERED *", "1b", "Both runways take arrivals as a dependent staggered stream (1.5 NM diagonal, AIM 5-4-14(e)); deps by apron side. Regulation-faithful dual-arrival case."],
+        ["S3A — MIXED (apron relaxed) *", "1b", "Both runways mixed, apron convention lifted: any flight may use either runway. Operational-improvement ceiling."],
+        ["S3B — MIXED (apron enforced) *", "1b", "Both runways mixed, apron convention kept: east-apron (DOM)→16L, west-apron (INT)→16R, arrivals and departures."],
+        ["S4 — SEMI-MIXED *", "2c", "Arrivals→16L; 16R takes all deps + overflow arrivals."],
+        ["S5 — DEDICATED-MEDIUM *", "2f (dependent)", "16R dedicated to Medium arrivals to reduce wake gaps."],
     ],
 )
-para("S2A and S2B are a matched pair: the same MIXED operation under two "
-     "runway-assignment policies. The difference between them isolates the "
-     "delay cost of the apron-side convention. The convention is a published "
-     "default, not a hard safety rule — AIP AD2.20 §1.3 assigns runways ‘in "
-     "principle unless otherwise required by ATC’ — so S2A (relaxing it) is a "
-     "legitimate operational alternative, not a regulatory breach.", italic=True)
+para("Scenarios marked * put arrivals on 16R and are ‘16R-EQUIPPED’ "
+     "counterfactuals: they are legal under AIM 5-4-14 only if 16R is fitted "
+     "with an approach-aid system in the future (it currently has Nil approach "
+     "lighting). Their value is to QUANTIFY the capacity benefit of equipping "
+     "16R — i.e. they build the case for that infrastructure upgrade.", italic=True)
+para("S3A and S3B are a matched pair isolating the delay cost of the apron-side "
+     "convention. The convention is a published default, not a hard safety rule "
+     "— AIP AD2.20 §1.3 assigns runways ‘in principle unless otherwise required "
+     "by ATC’ — so relaxing it (S3A) is a legitimate operational alternative, "
+     "not a regulatory breach.", italic=True)
 para("Excluded by design (geometry/regulation): the independent-runway "
-     "scenarios 2d and 2e, because 211 m < 762 m.", italic=True)
+     "scenarios 2d/2e, because 210.6 m is far below the 4,300 ft required for "
+     "independent simultaneous parallel approaches (AIM 5-4-15).", italic=True)
 
 para("Each scenario is run at three traffic levels: PRESENT (June 2023 "
      "schedule) and two FUTURE-GROWTH years (2030 and 2035), which raise both "
@@ -261,21 +273,18 @@ para("Each scenario is run at three traffic levels: PRESENT (June 2023 "
      "medium assumption and anchored to Fukuoka’s official Kyushu Regional "
      "Development Bureau 2030/2035 demand forecasts.")
 
-para("Logic of the result: FUK cannot land on both runways at once, so a hard "
-     "serialized-arrival constraint applies in every scenario (arrivals never "
-     "coincide across the 211 m pair). What distinguishes the scenarios is the "
-     "runway-assignment policy for departures and for spreading the arrival "
-     "load. The two MIXED cases bracket the outcome: S2A (apron relaxed) gives "
-     "the lowest delays — the ceiling achievable if runway assignment were "
-     "fully flexible — while S2B (apron enforced) behaves close to the as-built "
-     "S1, because enforcing the apron split on both arrivals and departures "
-     "largely reproduces segregated operation. The gap between S2A and S2B is "
-     "the cost of the apron convention, and it widens as traffic grows. The "
-     "SEMI-MIXED (S3) and DEDICATED-MEDIUM (S4) scenarios are the realisable "
-     "middle ground: S3 holds arrival delay lowest under growth by overflowing "
-     "arrivals onto the west runway, and S4 minimises Heavy→Medium wake gaps — "
-     "consistent with the Changi conclusion, but reached under Fukuoka’s "
-     "tighter geometry.")
+para("Logic of the result: FUK cannot use independent simultaneous parallel "
+     "arrivals (210.6 m ≪ 4,300 ft), but it CAN use dependent STAGGERED "
+     "arrivals with a 1.5 NM diagonal (AIM 5-4-14(e)). The current AIP (S1) "
+     "keeps 16R departures-only because it lacks approach aids; equipping 16R "
+     "and running dependent-staggered arrivals (S2) sharply cuts arrival "
+     "holding — the study’s central, infrastructure-relevant finding. The two "
+     "MIXED cases bracket the dual-arrival outcome: S3A (apron relaxed) gives "
+     "the lowest delays (the flexible ceiling); S3B (apron enforced) is higher, "
+     "and the S3A-vs-S3B gap is the cost of the apron convention, which widens "
+     "with traffic. S4 SEMI-MIXED and S5 DEDICATED-MEDIUM are the robust "
+     "middle ground — consistent with the Changi conclusion, reached under "
+     "Fukuoka’s tighter geometry.")
 
 # ===========================================================================
 # 6. METHODOLOGY
@@ -317,17 +326,28 @@ table(
     ],
 )
 para("No wake-specific minimum applies between Medium pairs beyond the baseline "
-     "terminal radar separation (3 NM). Because 211 m forbids simultaneous "
-     "dual-runway arrivals, arrivals share a single arrival runway; the second "
-     "runway is credited only for parallel departures.")
+     "terminal radar separation (3 NM). FUK’s 210.6 m spacing forbids "
+     "INDEPENDENT simultaneous parallel arrivals (AIM 5-4-15 requires 4,300 ft), "
+     "but PERMITS DEPENDENT STAGGERED parallel arrivals (AIM 5-4-14(e)) with a "
+     "diagonal separation of at least 1.5 NM when authorized and 16R is "
+     "suitably equipped. Dual-runway arrival scenarios therefore model arrivals "
+     "on 16L and 16R as a dependent staggered stream: an arrival on one runway "
+     "must be at least 1.5 NM (in time, via approach speed) behind the most "
+     "recent arrival on the OTHER runway, while normal in-trail wake separation "
+     "still applies WITHIN each runway. This replaces the earlier, "
+     "over-conservative ‘single fully-serialized arrival stream’ model. As "
+     "currently equipped, 16R has Nil approach lighting and takes departures "
+     "only (scenario S1); the dependent-staggered arrival scenarios are "
+     "‘16R-equipped’ counterfactuals.")
 
 h2("6.5 Scenario build order")
 numbered("Phase A — Data layer (flight dataset, aircraft/wake classifier, "
          "combined CSV). [complete]")
 numbered("Phase B — Core BlueSky engine + ONLY S1 (SEGREGATED). Run, then "
          "sanity-check against the 35–40/hr benchmark. Review gate.")
-numbered("Phase C — Extend the same engine to S0, S2A, S2B, S3, S4; add the "
-         "hard serialized-arrival constraint and the 2030/2035 growth years.")
+numbered("Phase C — Extend the engine to all scenarios (S0, S1, S2, S3A, S3B, "
+         "S4, S5); add the dependent-staggered arrival model (1.5 NM diagonal, "
+         "AIM 5-4-14(e)) and the 2030/2035 growth years.")
 numbered("Phase D — Analysis: peak-hour throughput achieved vs scheduled, "
          "average departure delay, average arrival holding, per-runway load; "
          "present vs future; before vs after.")
@@ -359,9 +379,12 @@ numbered("ICAO Doc 9643, Manual on Simultaneous Operations on Parallel or "
          "modes and the 1,035 m independent-approach spacing. "
          "store.icao.int/en/manual-on-simultaneous-operations-or-parallel-or-"
          "near-parallel-instrument-runways-soir-doc-9643")
-numbered("FAA Aeronautical Information Manual (AIM) — dependent parallel "
-         "approaches, 1.0 NM diagonal separation for runway centrelines "
-         "2,500–3,600 ft apart.")
+numbered("FAA Aeronautical Information Manual (AIM), 12 Oct 2017 — §5-4-14 "
+         "Parallel ILS Approaches (Dependent): 1.0 NM diagonal for centrelines "
+         "2,500–3,600 ft apart, and §5-4-14(e) STAGGERED dependent approaches "
+         "to runways spaced <2,500 ft apart with 1.5 NM diagonal (the case that "
+         "applies to FUK's 210.6 m spacing); §5-4-15 Simultaneous Independent "
+         "approaches require ≥4,300 ft and are therefore excluded.")
 numbered("ICAO/FAA APAC capacity-assessment material — airport-capacity model "
          "treating ‘parallel runways separated by less than 760 m (2,500 ft)’ "
          "as a distinct category (APAC 2025 Capacity Assessment Workshop, FAA "
@@ -390,8 +413,9 @@ numbered("‘Fukuoka Airport (FUK) Capacity Analysis 2015’, Japan Civil Aviati
          "and the 210 m close-parallel second-runway plan.")
 
 para("")
-para("Full reference detail, URLs, and the computed 211 m spacing derivation "
-     "are in docs/REFERENCES.md in the project repository.", italic=True)
+para("Full reference detail, URLs, the computed 210.6 m spacing derivation, and "
+     "the dependent-parallel (AIM 5-4-14) basis are in docs/REFERENCES.md in "
+     "the project repository.", italic=True)
 
 doc.save(OUT)
 print(f"Wrote {OUT}")
