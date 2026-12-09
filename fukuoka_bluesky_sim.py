@@ -210,10 +210,13 @@ def load_flights(path, year="2026"):
 
     # (2) Movement uplift: clone a fraction of flights (offset by +30 min, new
     #     callsign) to add the forecast extra traffic while keeping the shape.
+    #     Growth is LCC-led, so only Medium (narrow-body) flights are cloned.
+    #     Cloning from all flights let Heavies be copied, which raised the
+    #     Heavy count and lowered the Medium share (2030: 132 -> 134 Heavy).
     if move_up > 0:
-        base = list(flights)
-        n = int(round(len(base) * move_up))
-        step = max(1, len(base) // n) if n else 1
+        base = [f for f in flights if f["wake"] == "M"]      # Medium-only pool
+        n = int(round(len(flights) * move_up))               # extra = % of ALL traffic
+        step = max(1, len(base) // n) if n else 1            # spread evenly over the day
         added = 0
         for i in range(0, len(base), step):
             if added >= n:

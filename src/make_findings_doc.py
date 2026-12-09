@@ -329,7 +329,9 @@ table(["Year", "Official forecast (10k movements/yr)"],
 para("Two modelling levers translate these annual totals into the simulation:")
 bullet(f"Movement growth vs a 2026 baseline of {SIM.BASELINE_10K:.2f} (10k/yr), "
        "linearly interpolated between the 2025 and 2030 forecasts. "
-       f"2030 = +{g30[0] * 100:.2f}% movements; 2035 = +{g35[0] * 100:.2f}%.")
+       f"2030 = +{g30[0] * 100:.2f}% movements; 2035 = +{g35[0] * 100:.2f}%. "
+       "The added flights are copies of Medium (narrow-body) flights, spread "
+       "evenly over the day and shifted +30 min, because the growth is LCC-led.")
 bullet("Medium-share uplift: growth is LCC-led (narrow-body = Medium), so some "
        f"Heavies are reclassified as Medium at {SIM.MEDIUM_PER_MOVE:.2f} × the "
        "movement uplift (the original +5% medium per +8% movements). "
