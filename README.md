@@ -6,6 +6,46 @@ capacity of Changi Airport"*.
 
 ---
 
+## Full setup from zero (Windows, VSCode PowerShell)
+
+The scripts read `fukuoka_flights.csv` from, and write outputs to, the
+`Airport Project` folder when it exists (`BASE_DIR` in the scripts). Clone the
+repo inside it:
+
+```powershell
+# 0. One time, in an ADMIN PowerShell: allow paths longer than 260 characters
+#    (needed because the project path is long and lxml has deep file paths)
+New-ItemProperty -Path "HKLM:\SYSTEM\CurrentControlSet\Control\FileSystem" -Name "LongPathsEnabled" -Value 1 -PropertyType DWORD -Force
+
+# 1. Get the code
+cd "D:\OneDrive\Ilham Fahreza\0. KOBEUni\1. International Transportation Lab\1. Thesis and Research\1. PhD Dissertation\1. Code\Airport Project"
+git clone https://github.com/KlugerBot/fukuokaairportcode.git
+cd fukuokaairportcode
+
+# 2. Virtual environment + packages
+python -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+python -m pip install -r requirements.txt
+
+# 3. Put the current flight data where the scripts read it
+Copy-Item fukuoka_flights.csv ..\fukuoka_flights.csv -Force
+
+# 4. Simulation, then charts and documents (in this order)
+python fukuoka_bluesky_sim.py --all --all-years
+python make_charts.py
+python src\make_findings_doc.py
+python src\make_presentation_doc.py
+python src\make_csv.py
+python src\make_xlsx.py
+```
+
+Outputs land in `Airport Project` (results/comparison CSVs, `.scn` files) and
+`Airport Project\output` (figures, Word documents, schedule CSV, Excel).
+
+---
+
 ## Quick start — you only need TWO files
 
 To run the simulation on your own laptop, you need just:
