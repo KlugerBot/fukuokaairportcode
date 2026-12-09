@@ -28,12 +28,13 @@ That's the whole simulation. Nothing else is required to run it.
 ### Options
 
 ```bash
-python fukuoka_bluesky_sim.py --scenario S0_SINGLE           # single-runway baseline
-python fukuoka_bluesky_sim.py --scenario S1_SEGREGATED       # as-built (default)
-python fukuoka_bluesky_sim.py --scenario S2A_MIXED_RELAXEDAPRONRULES  # mixed, apron rule relaxed
-python fukuoka_bluesky_sim.py --scenario S2B_MIXED_CURRENTAPRONRULES  # mixed, apron rule enforced
-python fukuoka_bluesky_sim.py --scenario S3_SEMI_MIXED       # arrivals + overflow
-python fukuoka_bluesky_sim.py --scenario S4_DEDICATED_MEDIUM # medium-arrival runway
+python fukuoka_bluesky_sim.py --scenario S0_SINGLE_PRE2025           # single-runway baseline
+python fukuoka_bluesky_sim.py --scenario S1_CURRENT_AIP              # current AIP (default)
+python fukuoka_bluesky_sim.py --scenario S2_DEPENDENT_STAGGERED      # both rwys arrivals, 1.5 NM diagonal *
+python fukuoka_bluesky_sim.py --scenario S3A_MIXED_RELAXEDAPRONRULES # mixed, apron rule relaxed *
+python fukuoka_bluesky_sim.py --scenario S3B_MIXED_CURRENTAPRONRULES # mixed, apron rule enforced *
+python fukuoka_bluesky_sim.py --scenario S4_SEMI_MIXED               # arrivals + overflow *
+python fukuoka_bluesky_sim.py --scenario S5_DEDICATED_MEDIUM         # medium-arrival runway *
 python fukuoka_bluesky_sim.py --bluesky                      # run headless BlueSky
 python fukuoka_bluesky_sim.py --save                         # write results_<scenario>.csv
 python fukuoka_bluesky_sim.py --year 2035                    # growth year: 2026 (default), 2030, 2035
@@ -86,16 +87,21 @@ python export_flights_csv.py     # needs src/flight_data.py + src/aircraft_types
 
 | Name | Changi origin | Runway operation |
 |------|---------------|------------------|
-| S0_SINGLE           | pre-2025 baseline | one runway, all traffic |
-| S1_SEGREGATED       | 1a | arrivals -> 16L; west (intl) deps -> 16R |
-| S2A_MIXED_RELAXEDAPRONRULES | 1b | both runways mixed, any flight on either runway |
-| S2B_MIXED_CURRENTAPRONRULES | 1b | both runways mixed, domestic → 16L, international → 16R |
-| S3_SEMI_MIXED       | 2c | arrivals -> 16L; 16R = deps + overflow arr |
-| S4_DEDICATED_MEDIUM | 2f (dependent) | 16R dedicated to Medium arrivals |
+| S0_SINGLE_PRE2025 | pre-2025 baseline | one runway, all traffic |
+| S1_CURRENT_AIP | 2c-type (as published) | 16L all arrivals + domestic deps; 16R international deps only |
+| S2_DEPENDENT_STAGGERED * | dependent parallel | both runways take arrivals, 1.5 NM diagonal stagger; deps by apron side |
+| S3A_MIXED_RELAXEDAPRONRULES * | 1b | both runways mixed, any flight on either runway |
+| S3B_MIXED_CURRENTAPRONRULES * | 1b | both runways mixed, domestic → 16L, international → 16R |
+| S4_SEMI_MIXED * | 2c | arrivals → 16L; 16R = deps + overflow arrivals |
+| S5_DEDICATED_MEDIUM * | 2f (dependent) | 16R dedicated to Medium arrivals |
 
-Independent-runway scenarios (Changi 2d/2e) are **excluded**: the 211 m runway
-spacing is below the regulatory floor (762 m) for simultaneous dual-runway
-arrivals. See `docs/REFERENCES.md` for all ICAO/FAA/AIP citations.
+\* = lands aircraft on 16R, which currently has no approach lighting. These are
+"16R-equipped" counterfactuals.
+
+Dual-runway arrivals are dependent staggered (FAA AIM 5-4-14(e), 1.5 NM
+diagonal across 16L/16R). Independent simultaneous approaches (Changi 2d/2e)
+are **excluded**: they need 4,300 ft spacing (AIM 5-4-15); FUK has 210.6 m.
+See `docs/REFERENCES.md` for all ICAO/FAA/AIP citations.
 
 ---
 

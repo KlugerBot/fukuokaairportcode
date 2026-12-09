@@ -224,3 +224,38 @@ TWY:E7,C5
 1350
 2800
 2800
+
+
+===== ANALYST NOTES (not part of the AIP; added for the capacity study) =====
+
+RUNWAY SPACING (computed from the AD2.12 threshold coordinates above):
+  16L/34R threshold: 33 35 48.91 N / 130 26 35.47 E
+  16R/34L threshold: 33 35 45.49 N / 130 26 28.39 E
+  Centreline spacing = 210.6 m (about 691 ft). This matches the ~211 m
+  project figure and the official close-parallel second-runway plan.
+
+16R/34L APPROACH LIGHTING = NIL (see AD2.23 / AD2.12 lighting columns):
+  16R/34L has NO precision approach lighting system (no PALS), no
+  touchdown-zone lights, and no distance markers. 16L/34R has PALS CAT I.
+  CONSEQUENCE: as currently equipped, 16R/34L CANNOT serve routine
+  instrument arrivals and is operated as a DEPARTURES-ONLY runway. Any
+  simulation scenario that lands aircraft on 16R is therefore a
+  "16R-EQUIPPED" counterfactual -- feasible only if 16R is fitted with an
+  approach-aid system in the future.
+
+PARALLEL-RUNWAY ARRIVAL MODE (FAA AIM Chapter 5, Section 4):
+  * INDEPENDENT simultaneous parallel approaches (AIM 5-4-15) require
+    centreline spacing of at least 4,300 ft. FUK's 210.6 m (691 ft) is far
+    below this -> INDEPENDENT simultaneous approaches are NOT permitted and
+    are excluded from the study (this rules out Changi scenarios 2d/2e).
+  * DEPENDENT parallel approaches (AIM 5-4-14) ARE permitted at close
+    spacing. AIM 5-4-14(e) explicitly covers runways spaced "less than
+    2500 feet apart" when specifically authorized, using STAGGERED aircraft
+    with a diagonal separation of NOT LESS THAN 1.5 NM, and requiring
+    glideslope descent for wake mitigation. (The 1.0 NM diagonal in
+    5-4-14(c) applies to 2,500-3,600 ft spacing, which does not apply here.)
+  * The capacity study therefore models dual-runway arrivals as a DEPENDENT
+    STAGGERED stream with a 1.5 NM diagonal across 16L/16R -- NOT as
+    simultaneous side-by-side arrivals, and NOT as a single fully-serialized
+    stream. Normal ICAO Doc 4444 in-trail wake separation still applies
+    within each runway.

@@ -2,40 +2,74 @@
 Fukuoka Airport (RJFF) runway-capacity simulation - SINGLE FILE.
 
 Reads the flight CSV, sequences every movement onto the two parallel runways
-under a chosen operating policy (respecting ICAO wake separation), reports
-Changi-style capacity metrics, and runs the scenario in a headless BlueSky
-simulation for grounding. Optionally writes the per-flight result back to CSV.
+under a chosen operating policy (respecting ICAO wake separation + the FAA AIM
+dependent-parallel diagonal stagger), reports Changi-style capacity metrics, and
+runs the scenario in a headless BlueSky simulation for grounding. Optionally
+writes the per-flight result back to CSV.
 
 HOW TO RUN (VSCode):
     You only need TWO files in one folder: this script + fukuoka_flights.csv
-        pip install bluesky-simulator==1.1.1
-        python fukuoka_bluesky_sim.py                 # scenario S1, print metrics
-        python fukuoka_bluesky_sim.py --scenario S0_SINGLE   # single-runway baseline
+        pip install bluesky-simulator==1.1.1          # only needed for --bluesky
+        python fukuoka_bluesky_sim.py                 # scenario S1 (current AIP), print metrics
+        python fukuoka_bluesky_sim.py --scenario S0_SINGLE_PRE2025   # historical baseline
+        python fukuoka_bluesky_sim.py --all           # every scenario, present day
+        python fukuoka_bluesky_sim.py --all --all-years             # 2026 + 2030 + 2035
         python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
         python fukuoka_bluesky_sim.py --save          # also write results CSV
-        python fukuoka_bluesky_sim.py --all --all-years   # every scenario, 2026/2030/2035
 
 Flight data: Fukuoka December 2026 timetable (fukuoka_flights.csv, 480 daily
 movements). Weekday-alternating flights carry combined callsigns such as
 "MM160/MM162"; these are used as-is in the BlueSky scenario.
 
-Scenarios:
-    S0_SINGLE                      one runway, all traffic (pre-2025 baseline)
-    S1_SEGREGATED                  arrivals->16L; intl(west) deps->16R  [default, as-built]
-    S2A_MIXED_RELAXEDAPRONRULES    both runways mixed, apron convention RELAXED:
-                                   any flight may use either runway (earliest-available).
-                                   = operational-improvement ceiling. Legitimate because
-                                   AIP AD2.20 1.3 assigns runways "in principle unless
-                                   otherwise required by ATC" -- ATC may override at scale.
-    S2B_MIXED_CURRENTAPRONRULES    both runways mixed, apron convention ENFORCED (current
-                                   practice): East-apron (domestic)->16L/34R,
-                                   West-apron (international)->16R/34L, arrivals & deps.
-                                   The S2A-vs-S2B delta = the cost of the apron convention.
-    S3_SEMI_MIXED                  arrivals->16L; 16R = deps + overflow arrivals
-    S4_DEDICATED_MEDIUM            16R dedicated to Medium arrivals
+DUAL-RUNWAY ARRIVAL SEPARATION (the core physics):
+    FUK's two runways are 210.6 m (691 ft) apart. This is FAR below the 4,300 ft
+    needed for INDEPENDENT simultaneous parallel approaches (FAA AIM 5-4-15), so
+    those are excluded. BUT the AIM 5-4-14(e) explicitly permits DEPENDENT
+    parallel approaches to runways spaced "less than 2500 feet apart" when
+    specifically authorized, using STAGGERED aircraft with a diagonal separation
+    of not less than 1.5 NM, and requiring glideslope descent for wake
+    mitigation. We therefore model dual-runway arrivals as a DEPENDENT STAGGERED
+    stream: an arrival on one runway must be >= DEP_PARALLEL_DIAGONAL_NM (1.5 NM)
+    diagonally behind the most recent arrival on the OTHER runway, converted to
+    a time offset via approach speed. Normal ICAO in-trail wake separation still
+    applies WITHIN each runway. This replaces the earlier (over-conservative)
+    "fully serialized single arrival stream" model.
 
-References: ICAO Doc 4444 Ch.8 Table 8-1 (wake); AIP RJFF AD2.12/AD2.20; 211 m
-spacing < 762 m => no simultaneous dual-runway arrivals.
+16R EQUIPMENT CAVEAT:
+    Per the AIP (AD2.12/AD2.20), 16R/34L currently has NIL approach lighting
+    (no PALS/TDZ/distance markers), so as-equipped it is a DEPARTURES-ONLY
+    runway and cannot take routine instrument arrivals. Scenarios that land
+    aircraft on 16R (S2, S3A, S3B, S4-overflow, S5) are therefore "16R-EQUIPPED"
+    COUNTERFACTUALS: they are regulation-legal under AIM 5-4-14 *if* 16R is
+    fitted with an approach-aid system in the future. Their value is precisely
+    to quantify the capacity benefit of equipping 16R -- i.e. they strengthen
+    the case for that infrastructure upgrade. S0 and S1 need no such caveat.
+
+Scenarios:
+    S0_SINGLE_PRE2025              one runway, all traffic (pre-2025 historical baseline)
+    S1_CURRENT_AIP                 CURRENT published mode (semi-mixed, 2c-type):
+                                   16L mixed/arrival-dominant (all arrivals + east-apron
+                                   deps); 16R departures-only (west-apron deps). As-equipped.
+    S2_DEPENDENT_STAGGERED         both runways take arrivals as a DEPENDENT STAGGERED
+                                   stream (1.5 NM diagonal, AIM 5-4-14(e)); deps by apron
+                                   side. The regulation-faithful dual-arrival case.
+                                   [16R-equipped counterfactual]
+    S3A_MIXED_RELAXEDAPRONRULES    both runways mixed, apron convention RELAXED:
+                                   any flight may use either runway (earliest-available).
+                                   = operational-improvement ceiling. [16R-equipped]
+    S3B_MIXED_CURRENTAPRONRULES    both runways mixed, apron convention ENFORCED:
+                                   east-apron (DOM)->16L, west-apron (INT)->16R, arr & dep.
+                                   The S3A-vs-S3B delta = the cost of the apron convention.
+                                   [16R-equipped counterfactual]
+    S4_SEMI_MIXED                  arrivals->16L; 16R = deps + overflow arrivals.
+                                   [16R-equipped counterfactual for the overflow arrivals]
+    S5_DEDICATED_MEDIUM            16R dedicated to Medium arrivals (cut wake gaps).
+                                   [16R-equipped counterfactual]
+
+References: ICAO Doc 4444 Ch.8 Table 8-1 (in-trail wake); FAA AIM 5-4-14
+(dependent parallel, 1.5 NM diagonal for <2500 ft spacing), 5-4-15 (independent
+needs 4,300 ft -- excluded); AIP RJFF AD2.12 (210.6 m spacing, 16R Nil
+lighting), AD2.20 (apron-side runway assignment). See docs/REFERENCES.md.
 """
 
 import os
@@ -71,7 +105,7 @@ os.environ["USERPROFILE"] = BASE_DIR                  # Windows equivalent of HO
 # ============================================================================
 RWY_HEADING = 150.24                                  # runway "16" true bearing (deg)
 RWY_EAST = "16L"                                      # 2800 m, east, original
-RWY_WEST = "16R"                                      # 2500 m, west, new (211 m away)
+RWY_WEST = "16R"                                      # 2500 m, west, new (210.6 m away)
 THR = {                                               # threshold coords (AIP AD2.12)
     "16L": (33.59692, 130.44319),
     "16R": (33.59597, 130.44122),
@@ -87,6 +121,33 @@ ROT_S = 60                                            # runway occupancy time (a
 DEP_SEP_S = {("H", "H"): 120, ("H", "M"): 120, ("M", "H"): 90, ("M", "M"): 90}
 DEP_SEP_DEFAULT_S = 90
 BENCHMARK_HR = {"current": 35, "taxiway": 38, "two_runway": 40}   # official FUK figures
+
+# --- Dependent-parallel diagonal stagger (FAA AIM 5-4-14) --------------------
+# FUK runways are 210.6 m (691 ft) apart: below 4,300 ft -> INDEPENDENT
+# simultaneous parallel approaches are NOT permitted (AIM 5-4-15, excluded).
+# BUT AIM 5-4-14(e) permits DEPENDENT STAGGERED parallel approaches at <2500 ft
+# spacing when specifically authorized, with diagonal separation of not less
+# than 1.5 NM (the sub-2500 ft, wake-mitigation value; the 1.0 NM value in
+# 5-4-14(c) is for 2,500-3,600 ft spacing, which does not apply here). We model
+# dual-runway arrivals with this diagonal: two landings on opposite runways must
+# be >= DEP_PARALLEL_DIAGONAL_NM apart along the approach, NOT simultaneous and
+# NOT fully serialized.
+DEP_PARALLEL_DIAGONAL_NM = 1.5                        # AIM 5-4-14(e)
+
+# ============================================================================
+# 1b. SCENARIO METADATA (which scenarios land aircraft on 16R)
+# ============================================================================
+# Scenarios that put ARRIVALS on 16R are only realisable if 16R is fitted with
+# an approach-aid system in the future (currently Nil, AIP AD2.12). They are
+# modelled as "16R-equipped counterfactuals" -- legal under AIM 5-4-14 given the
+# equipment -- and quantify the capacity benefit of equipping 16R.
+REQUIRES_16R_EQUIPPED = {
+    "S2_DEPENDENT_STAGGERED",
+    "S3A_MIXED_RELAXEDAPRONRULES",
+    "S3B_MIXED_CURRENTAPRONRULES",
+    "S4_SEMI_MIXED",            # the overflow-arrivals portion needs 16R equipped
+    "S5_DEDICATED_MEDIUM",
+}
 
 # --- Future-growth settings (Kyushu Reg. Dev. Bureau R1 forecast; see docs) --
 # Official annual movements (万回/yr): 2025=17.7, 2030=17.8, 2035=18.2.
@@ -107,7 +168,7 @@ def _growth(year):
 
 GROWTH = {
     # year: (extra movement fraction, medium-share uplift fraction)
-    "2026": (0.00, 0.00),   # present day (December 2026 schedule as-is)
+    "2026": (0.00, 0.00),     # present day (December 2026 schedule as-is)
     "2030": _growth("2030"),  # 17.8/17.72 -> +0.45% movements, +0.28% medium share
     "2035": _growth("2035"),  # 18.2/17.72 -> +2.7% movements,  +1.7% medium share
 }
@@ -119,7 +180,7 @@ def load_flights(path, year="2026"):
     """
     Read the CSV; return list of dicts with sched_sec added; keep op-window only.
 
-    year : "2026" (present, Dec 2026 timetable) or a GROWTH key ("2030"/"2035"). Growth applies:
+    year : "2026" (present) or a GROWTH key ("2030"/"2035"). Growth applies:
       (1) a Medium-share uplift (reclassify some Heavies as Medium), and
       (2) a movement uplift (clone a fraction of flights to add traffic),
       per the official Kyushu Reg. Dev. Bureau forecast (see docs/REFERENCES.md).
@@ -175,6 +236,13 @@ def arrival_gap_s(lead_wake, follow_wake):
     t = dist / APPROACH_SPEED_KT[follow_wake] * 3600.0             # NM/(NM/h)->s
     return max(t, ROT_S)                                           # runway must clear too
 
+def diagonal_gap_s(follow_wake):
+    """Min time offset for the DEPENDENT STAGGERED diagonal across the two
+    close-parallel runways (AIM 5-4-14(e), 1.5 NM), converted via approach
+    speed. Applied between an arrival and the most recent arrival on the OTHER
+    runway. Much less restrictive than full serialization."""
+    return DEP_PARALLEL_DIAGONAL_NM / APPROACH_SPEED_KT[follow_wake] * 3600.0
+
 def departure_gap_s(lead_wake, follow_wake):
     """Min time gap between two successive DEPARTURES on one runway."""
     return DEP_SEP_S.get((lead_wake, follow_wake), DEP_SEP_DEFAULT_S)
@@ -214,83 +282,97 @@ class Runway:
 # 5. RUNWAY-ASSIGNMENT POLICIES  (one per scenario)
 # ============================================================================
 def pol_single(f, rwys):            return RWY_EAST                # S0: everything east
-def pol_mixed_relaxed(f, rwys):    return None                    # S2A: earliest-available (apron rule relaxed)
-def pol_mixed_apron(f, rwys):                                     # S2B: apron rule enforced
-    # AIP AD2.20 1.3: East apron (domestic) -> 16L/34R; West apron (intl) ->
-    # 16R/34L, "in principle". Applied here to BOTH arrivals and departures.
-    # (sector is "DOM" or "INT"; anything not DOM is treated as West apron.)
+def pol_current_aip(f, rwys):                                     # S1: current published mode
+    # Semi-mixed (2c-type), AS-EQUIPPED: 16L takes ALL arrivals + east-apron
+    # (domestic) departures; 16R takes west-apron (international) departures
+    # only (16R has Nil approach lighting -> no arrivals). This is how FUK
+    # actually operates today per AIP AD2.20 1.3.
+    if f["movement"] == "ARR":
+        return RWY_EAST
     return RWY_EAST if f["sector"] == "DOM" else RWY_WEST
-def pol_segregated(f, rwys):                                      # S1 (AIP as-built)
-    if f["movement"] == "ARR": return RWY_EAST                     #   all arrivals east
-    return RWY_EAST if f["sector"] == "DOM" else RWY_WEST          #   deps by apron side
-def pol_semi_mixed(f, rwys):                                      # S3
+def pol_dependent_staggered(f, rwys):                            # S2
+    # Both runways take arrivals (16R-equipped counterfactual), sequenced as a
+    # DEPENDENT STAGGERED stream (the 1.5 NM diagonal is enforced in sequence()).
+    # Arrivals go to whichever runway is free earliest; deps by apron side.
+    if f["movement"] == "DEP":
+        return RWY_EAST if f["sector"] == "DOM" else RWY_WEST
+    return None                                                   # arr: earliest-available
+def pol_mixed_relaxed(f, rwys):    return None                   # S3A: earliest-available (apron relaxed)
+def pol_mixed_apron(f, rwys):                                    # S3B: apron rule enforced
+    # AIP AD2.20 1.3: east apron (domestic) -> 16L/34R; west apron (intl) ->
+    # 16R/34L, "in principle". Applied to BOTH arrivals and departures.
+    return RWY_EAST if f["sector"] == "DOM" else RWY_WEST
+def pol_semi_mixed(f, rwys):                                     # S4
     if f["movement"] == "DEP": return RWY_WEST                     #   all deps west
     e = rwys[RWY_EAST].earliest(f); w = rwys[RWY_WEST].earliest(f)
     return RWY_WEST if w + 1 < e else RWY_EAST                     #   arr overflow to west
-def pol_dedicated_medium(f, rwys):                               # S4
+def pol_dedicated_medium(f, rwys):                              # S5
     if f["movement"] == "ARR":
         return RWY_WEST if f["wake"] == "M" else RWY_EAST          #   mediums west, heavies east
     return RWY_EAST                                                #   deps east
 
 POLICIES = {
-    "S0_SINGLE": pol_single,
-    "S1_SEGREGATED": pol_segregated,
-    "S2A_MIXED_RELAXEDAPRONRULES": pol_mixed_relaxed,   # apron convention lifted (ceiling)
-    "S2B_MIXED_CURRENTAPRONRULES": pol_mixed_apron,     # apron convention enforced (current)
-    "S3_SEMI_MIXED": pol_semi_mixed,
-    "S4_DEDICATED_MEDIUM": pol_dedicated_medium,
+    "S0_SINGLE_PRE2025": pol_single,
+    "S1_CURRENT_AIP": pol_current_aip,
+    "S2_DEPENDENT_STAGGERED": pol_dependent_staggered,
+    "S3A_MIXED_RELAXEDAPRONRULES": pol_mixed_relaxed,   # apron convention lifted (ceiling)
+    "S3B_MIXED_CURRENTAPRONRULES": pol_mixed_apron,     # apron convention enforced
+    "S4_SEMI_MIXED": pol_semi_mixed,
+    "S5_DEDICATED_MEDIUM": pol_dedicated_medium,
 }
 
 # ============================================================================
-# 5b. ARRIVAL-DEPENDENCY CONSTRAINT  (Phase C correctness fix)
+# 5b. DEPENDENT-STAGGERED ARRIVAL CONSTRAINT  (AIM 5-4-14(e), 1.5 NM diagonal)
 # ============================================================================
-# Fukuoka's runways are 211 m apart -- below the 762 m / 2,500 ft floor for ANY
-# simultaneous dual-runway arrivals (ICAO Doc 9643 / FAA AIM; see
-# docs/REFERENCES.md). So NO two arrivals may land at the same time on 16L and
-# 16R. We model the two runways as sharing ONE serialized arrival stream: a
-# landing on either runway must be wake-separated behind the previous landing
-# on EITHER runway. Departures are NOT constrained this way (arrivals-only, per
-# the project decision).
-class ArrivalStream:
-    """Single shared landing stream across both runways (no simultaneous arr)."""
+# FUK's 210.6 m spacing forbids INDEPENDENT simultaneous parallel arrivals
+# (AIM 5-4-15 needs 4,300 ft). It DOES permit DEPENDENT STAGGERED parallel
+# arrivals (AIM 5-4-14(e)) with a diagonal separation of >= 1.5 NM when 16R is
+# equipped. We track the last arrival on EACH runway; an arrival to one runway
+# must be at least the diagonal time-offset behind the most recent arrival on
+# the OTHER runway. Normal wake in-trail still applies WITHIN each runway (via
+# Runway.earliest). This is far less restrictive than the earlier fully-
+# serialized single-stream model.
+class DependentArrivalTracker:
+    """Tracks last arrival time per runway to enforce the cross-runway diagonal."""
     def __init__(self):
-        self.free_at = 0.0          # earliest time the NEXT arrival may land
-        self.last_wake = None       # wake cat of the previous arrival (any runway)
+        self.last_arr_at = {}       # runway name -> time of last arrival there
 
-    def earliest(self, f):
-        """Earliest landing time for arrival f given the last arrival anywhere."""
-        if self.last_wake is None:
-            gap = 0.0
-        else:
-            gap = arrival_gap_s(self.last_wake, f["wake"])          # wake in-trail
-        return max(self.free_at + gap, f["sched_sec"])
+    def earliest(self, f, chosen_rwy):
+        """Earliest landing time for arrival f on chosen_rwy given the diagonal
+        stagger against the most recent arrival on the OTHER runway."""
+        other_times = [t for r, t in self.last_arr_at.items() if r != chosen_rwy]
+        if not other_times:
+            return f["sched_sec"]
+        gap = diagonal_gap_s(f["wake"])
+        return max(f["sched_sec"], max(other_times) + gap)
 
-    def commit(self, f, t):
-        self.free_at = t + ROT_S                                   # runway occupied
-        self.last_wake = f["wake"]
+    def commit(self, f, t, chosen_rwy):
+        self.last_arr_at[chosen_rwy] = t
 
 
 # ============================================================================
 # 6. SEQUENCER  (first-come-first-served through the chosen policy)
 # ============================================================================
-def sequence(flights, scenario, enforce_arrival_dependency=True):
+def sequence(flights, scenario, enforce_dependent_stagger=True):
     """
     Assign every movement to a runway and a time.
 
-    enforce_arrival_dependency : if True (default, Phase C), all arrivals share
-        one serialized stream so two landings can never coincide across the two
-        close-parallel runways. Set False to reproduce the Phase B behaviour.
+    enforce_dependent_stagger : if True (default), dual-runway arrivals obey the
+        AIM 5-4-14(e) 1.5 NM diagonal stagger across the two close-parallel
+        runways (dependent parallel operation). Set False to disable the
+        cross-runway constraint entirely (idealised independent -- not legal
+        at FUK, kept only for sensitivity analysis).
     """
-    single = (scenario == "S0_SINGLE")
+    single = (scenario == "S0_SINGLE_PRE2025")
     rwys = {RWY_EAST: Runway(RWY_EAST)}
     if not single:
         rwys[RWY_WEST] = Runway(RWY_WEST)
-    arr_stream = ArrivalStream()                                   # shared landing stream
+    dep_arr = DependentArrivalTracker()                            # cross-runway diagonal
     policy = POLICIES[scenario]
 
     for f in sorted(flights, key=lambda x: x["sched_sec"]):
         choice = policy(f, rwys)
-        if choice is None:                                         # S2A: earliest-available
+        if choice is None:                                         # earliest-available
             choice = min(rwys, key=lambda r: rwys[r].earliest(f))
         elif choice not in rwys:                                   # single-rwy fallback
             choice = RWY_EAST
@@ -299,14 +381,15 @@ def sequence(flights, scenario, enforce_arrival_dependency=True):
         # the runway's own slot (wake/ROT behind the last mover on THAT runway)
         t = rwy.earliest(f)
 
-        # arrivals also obey the shared-stream constraint: no simultaneous
-        # landing on the other runway. Take the later of the two times.
-        if f["movement"] == "ARR" and enforce_arrival_dependency and not single:
-            t = max(t, arr_stream.earliest(f))
+        # dual-runway arrivals also obey the cross-runway diagonal stagger: an
+        # arrival must be >= 1.5 NM (in time) behind the last arrival on the
+        # OTHER runway. Take the later of the in-trail and diagonal times.
+        if f["movement"] == "ARR" and enforce_dependent_stagger and not single:
+            t = max(t, dep_arr.earliest(f, choice))
 
         rwy.assign(f, t)
         if f["movement"] == "ARR":
-            arr_stream.commit(f, t)                                # advance shared stream
+            dep_arr.commit(f, t, choice)                           # advance that runway's stream
     return rwys
 
 # ============================================================================
@@ -326,6 +409,8 @@ def report(flights, rwys, scenario):
     mins = lambda s: f"{int(s)//60}m{int(s)%60:02d}s"
     print("=" * 60)
     print(f"  SCENARIO: {scenario}")
+    if scenario in REQUIRES_16R_EQUIPPED:
+        print("  [16R-equipped counterfactual: requires 16R approach aids]")
     print("=" * 60)
     print(f"Total movements   : {len(flights)} (ARR {len(arr)}, DEP {len(dep)})")
     print(f"Runway load       : {load}")
@@ -435,29 +520,33 @@ def write_comparison(all_metrics, year="2026"):
         w.writerow(["scenario", "year", "total", "arrivals", "departures",
                     "avg_dep_delay_s", "avg_arr_hold_s",
                     "max_dep_delay_s", "max_arr_hold_s",
-                    "peak_demand_hour", "peak_demand_count", "runway_load"])
+                    "peak_demand_hour", "peak_demand_count", "runway_load",
+                    "requires_16R_equipped"])
         for m in all_metrics:
             w.writerow([m["scenario"], year, m["total"], m["arr"], m["dep"],
                         round(m["avg_dep"]), round(m["avg_arr"]),
                         round(m["max_dep"]), round(m["max_arr"]),
-                        f"{m['peak_hr']:02d}:00", m["peak_cnt"], m["load"]])
+                        f"{m['peak_hr']:02d}:00", m["peak_cnt"], m["load"],
+                        "yes" if m["scenario"] in REQUIRES_16R_EQUIPPED else "no"])
     print(f"\nComparison summary written: {path}")
 
 
 def print_comparison_table(all_metrics, year="2026"):
-    """Print a readable side-by-side comparison table to the console."""
-    mins = lambda s: f"{int(round(s))//60}m{int(round(s))%60:02d}s"
-    print("\n" + "=" * 78)
-    print(f"  SIDE-BY-SIDE COMPARISON  (year {year})")
-    print("=" * 78)
-    hdr = f"{'scenario':<22}{'total':>6}{'avg dep':>10}{'avg arr':>10}{'max dep':>10}{'max arr':>10}"
+    """Print a readable side-by-side comparison table to the console (seconds)."""
+    print("\n" + "=" * 92)
+    print(f"  SIDE-BY-SIDE COMPARISON  (year {year})   delays in SECONDS   * = needs 16R equipped")
+    print("=" * 92)
+    hdr = (f"{'scenario':<30}{'total':>6}{'avg dep':>9}{'avg arr':>9}"
+           f"{'max dep':>9}{'max arr':>9}{'  16R?':>7}")
     print(hdr)
-    print("-" * 78)
+    print("-" * 92)
     for m in all_metrics:
-        print(f"{m['scenario']:<22}{m['total']:>6}"
-              f"{mins(m['avg_dep']):>10}{mins(m['avg_arr']):>10}"
-              f"{mins(m['max_dep']):>10}{mins(m['max_arr']):>10}")
-    print("-" * 78)
+        flag = "*" if m["scenario"] in REQUIRES_16R_EQUIPPED else ""
+        print(f"{m['scenario']:<30}{m['total']:>6}"
+              f"{round(m['avg_dep']):>9}{round(m['avg_arr']):>9}"
+              f"{round(m['max_dep']):>9}{round(m['max_arr']):>9}{flag:>7}")
+    print("-" * 92)
+    print("Delays are per-movement queueing delay vs schedule, in seconds.")
 
 
 def collect_metrics(flights, rwys, scenario):
@@ -483,7 +572,7 @@ def collect_metrics(flights, rwys, scenario):
 def run_one(scenario, year="2026", do_bluesky=False, do_save=False):
     """Run a single scenario: sequence, report, write .scn, optional sim/save."""
     flights = load_flights(INPUT_CSV, year=year)               # fresh data each run
-    rwys = sequence(flights, scenario)                         # arrival-dependency on
+    rwys = sequence(flights, scenario)                         # dependent-stagger on
     report(flights, rwys, scenario)
     tag = scenario if year == "2026" else f"{scenario}_{year}"
     scn = os.path.join(BASE_DIR, f"{tag}.scn")
@@ -500,7 +589,7 @@ def run_one(scenario, year="2026", do_bluesky=False, do_save=False):
 # ============================================================================
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--scenario", default="S1_SEGREGATED", choices=list(POLICIES))
+    ap.add_argument("--scenario", default="S1_CURRENT_AIP", choices=list(POLICIES))
     ap.add_argument("--year", default="2026", choices=list(GROWTH),
                     help="traffic year: 2026 (present), 2030 or 2035 (growth)")
     ap.add_argument("--all", action="store_true",
@@ -515,12 +604,12 @@ def main():
         years = list(GROWTH) if args.all_years else [args.year]
         for yr in years:                                        # 2026 (+2030,2035)
             all_metrics = []
-            for sc in POLICIES:                                 # S0..S4 in order
+            for sc in POLICIES:                                 # S0..S5 in order
                 all_metrics.append(run_one(sc, year=yr,
                                            do_bluesky=args.bluesky, do_save=True))
                 print()
             write_comparison(all_metrics, year=yr)
-            print_comparison_table(all_metrics, year=yr)        # console table (#3)
+            print_comparison_table(all_metrics, year=yr)        # console table
     else:
         run_one(args.scenario, year=args.year,
                 do_bluesky=args.bluesky, do_save=args.save)
