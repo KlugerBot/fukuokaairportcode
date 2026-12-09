@@ -1,15 +1,16 @@
 """
-Aircraft type + ICAO wake-turbulence category assignment for FUK June 2023.
+Aircraft type + ICAO wake-turbulence category assignment for FUK (December 2026 timetable;
+originally built for June 2023).
 
 No aircraft types are printed in the timetable, so we assign them with a
 documented FLEET-BASED HEURISTIC (grounded in published JAL/ANA/LCC fleet
-facts for 2023), not per-flight scraping. This keeps the study reproducible.
+facts; extended Dec 2026 for new FUK operators), not per-flight scraping. This keeps the study reproducible.
 
 Rule of thumb requested by the user:
     narrow-body jet  -> Medium   (ICAO "M")
     wide-body  jet   -> Heavy    (ICAO "H")
 Small regional jets/turboprops are also Medium for separation purposes here
-(FUK June 2023 has no A380/B747, so there is no "Super/Jumbo" category).
+(FUK June 2023 and Dec 2026 have no A380/B747, so there is no "Super/Jumbo" category).
 
 Each flight maps to: (icao_type, wake_category).
   wake_category in {"H", "M"}  (Heavy / Medium)
@@ -33,13 +34,19 @@ ALL_NARROWBODY_PREFIXES = {
     "SKY", "SFJ", "APJ", "GK", "9C", "JTA", "SNA", "7C", "BX", "TW",
     "LJ", "RS", "VZ", "VJ", "5J", "FD", "AMX", "ORC", "IBX", "FDA",
     "ADO", "MM", "IT",  # AirDo(737), Peach/MM, Tigerair Taiwan(A320)
+    # added for Dec 2026: UO=HK Express (A320/A321), HB=Greater Bay (737),
+    # ZE=Eastar Jet (737), RF=Aero K (A320), AK=AirAsia (A320/A321),
+    # JX=Starlux (A321neo on FUK)
+    "UO", "HB", "ZE", "RF", "AK", "JX",
 }
 
 # --- International wide-body operators at FUK (long/medium haul -> Heavy) ----
 # SQ(A350/787), TG(A350/777), HA(A330), CA(A330), BR(A330/787),
 # CI(A330/A350), CX(A330/350), HX(A330), VN(A321/A350 - route-dependent),
 # UA(737 to GUM - Medium!), KE/OZ(A330/777 widebody on some, 737 on others).
-INTL_WIDEBODY_PREFIXES = {"SQ", "TG", "HA", "CA", "BR", "CI", "CX", "HX", "UO", "MU", "KN", "PR"}
+# UO (HK Express) removed Dec 2026: all-A320-family fleet, now in the narrow-body set.
+# MH (Malaysia Airlines, A330 on KUL-FUK) added Dec 2026.
+INTL_WIDEBODY_PREFIXES = {"SQ", "TG", "HA", "CA", "BR", "CI", "CX", "HX", "MU", "KN", "PR", "MH"}
 
 # Route IATA codes that are always long-haul wide-body regardless of carrier.
 WIDEBODY_ROUTES = {"SIN", "BKK", "DMK", "HAN", "SGN", "HNL", "HKG", "MFM", "PEK", "PKX", "PVG"}
@@ -95,7 +102,8 @@ def assign_type(flight_no, sector, iata):
         return ("AT46", MEDIUM)                            # Oriental Air Bridge ATR
     if pfx in {"AMX"}:
         return ("AT45", MEDIUM)                            # Amakusa ATR42
-    if pfx in {"SFJ", "APJ", "GK", "9C", "BX", "RS", "VZ", "VJ", "5J", "MM", "IT"}:
+    if pfx in {"SFJ", "APJ", "GK", "9C", "BX", "RS", "VZ", "VJ", "5J", "MM", "IT",
+               "UO", "RF", "AK", "JX"}:
         return ("A320", MEDIUM)                            # Airbus narrowbody LCC
     # SKY/JTA/SNA/7C/TW/LJ/ADO/ANA/JAL short domestic default:
     return ("B738", MEDIUM)                                # 737-800 class narrowbody

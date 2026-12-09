@@ -333,3 +333,34 @@ CAT
 REDL & RCLL
 REDL or RCLL or RCL 
 markings
+
+
+===== ANALYST NOTES (not part of the AIP; added for the capacity study) =====
+
+INTERPRETATION OF AD2.20 1.3 (RWY relations) FOR THE CAPACITY STUDY:
+  The published mode is SEMI-MIXED, not pure segregation:
+    - 16L/34R (east): takes ALL arrivals "in principle" (1.3 1)b)) PLUS
+      east-apron (domestic) departures (1.3 1)a)). It is the MIXED,
+      arrival-dominant runway.
+    - 16R/34L (west): takes west-apron (international) departures "in
+      principle" (1.3 2)). It is a DEPARTURES-ONLY runway, consistent with
+      its Nil approach lighting (see aip_extract_runway_characteristics.txt).
+  This semi-mixed arrangement maps to the Changi "2c" scenario and is the
+  study's CURRENT-AIP baseline (scenario S1).
+
+"IN PRINCIPLE / UNLESS OTHERWISE REQUIRED BY ATC":
+  The apron-side runway assignment is a published DEFAULT that ATC may
+  override ("in principle unless otherwise required by ATC"). It is a soft
+  operating convention, not a hard safety regulation. Relaxing it to allow
+  flexible runway assignment (study scenario S3A) is therefore operationally
+  legitimate -- ATC exercising that override at scale -- not a rule breach.
+  The S3A-vs-S3B comparison quantifies the delay cost of keeping the
+  convention.
+
+DEPENDENT vs INDEPENDENT PARALLEL ARRIVALS (FAA AIM 5-4-14 / 5-4-15):
+  FUK's 210.6 m spacing forbids INDEPENDENT simultaneous parallel arrivals
+  (AIM 5-4-15 needs 4,300 ft) but PERMITS DEPENDENT STAGGERED parallel
+  arrivals (AIM 5-4-14(e), 1.5 NM diagonal for <2500 ft spacing, when
+  authorized and 16R is suitably equipped). Dual-runway arrival scenarios
+  (S2, S3A, S3B, S4 overflow, S5) model this 1.5 NM diagonal stagger and are
+  "16R-equipped" counterfactuals. See docs/REFERENCES.md.

@@ -1,24 +1,133 @@
 """
-Generate the findings Word document (Phase C results of the five scenarios).
+Generate the findings Word document (seven-scenario, dependent-staggered model).
 
-Summarises the S0-S4 runway-capacity simulation for the June 2023 Fukuoka
-schedule at three traffic levels (present 2023, and official-forecast growth
-years 2030 and 2035), after the Phase C arrival-dependency correctness fix.
+Summarises the S0-S5 runway-capacity simulation for the December 2026 Fukuoka
+schedule at three traffic levels (present 2026, and official-forecast growth
+years 2030 and 2035). Dual-runway arrivals follow the FAA AIM 5-4-14(e)
+dependent-staggered model (1.5 NM diagonal across 16L/16R).
 
-Run:  python src/make_findings_doc.py
+Every number is READ FROM THE SIMULATION OUTPUT (no hand-typed results), so the
+document stays correct when the flight data changes. Run order:
+    python fukuoka_bluesky_sim.py --all --all-years   # comparison + results CSVs
+    python make_charts.py                             # figures
+    python src/make_findings_doc.py                   # this document
+
 Out:  <base dir>/output/Fukuoka_Findings.docx
 """
 
 import os
+import sys
+import csv
+import importlib.util
 
 from docx import Document
 from docx.shared import Pt, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
-from paths import out, output_dir
+from paths import out, output_dir, base_dir
 
 OUT = out("Fukuoka_Findings.docx")
 FIG_DIR = os.path.join(output_dir(), "figures")   # PNGs written by make_charts.py
+YEARS = ["2026", "2030", "2035"]                  # 2026 = present day
+BASE = base_dir()
 
+S0, S1, S2 = "S0_SINGLE_PRE2025", "S1_CURRENT_AIP", "S2_DEPENDENT_STAGGERED"
+S3A, S3B = "S3A_MIXED_RELAXEDAPRONRULES", "S3B_MIXED_CURRENTAPRONRULES"
+S4, S5 = "S4_SEMI_MIXED", "S5_DEDICATED_MEDIUM"
+ORDER = [S0, S1, S2, S3A, S3B, S4, S5]
+EQUIP = {S2, S3A, S3B, S4, S5}                    # need 16R approach aids
+NAME = {
+    S0: "S0 SINGLE (pre-2025)", S1: "S1 CURRENT AIP", S2: "S2 DEPENDENT-STAGGERED",
+    S3A: "S3A MIXED (apron relaxed)", S3B: "S3B MIXED (apron enforced)",
+    S4: "S4 SEMI-MIXED", S5: "S5 DEDICATED-MEDIUM",
+}
+WHAT = {
+    S0: "One runway (16/34), all traffic. Historical 'before'.",
+    S1: "Published mode today: 16L all arrivals + east-apron deps; 16R west-apron deps only.",
+    S2: "Both runways take arrivals, 1.5 NM diagonal stagger (AIM 5-4-14(e)); deps by apron side.",
+    S3A: "Both runways mixed, apron convention lifted: any flight either runway. Operational ceiling.",
+    S3B: "Both runways mixed, apron convention kept: DOM→16L, INT→16R, arr & dep.",
+    S4: "Arrivals→16L; 16R = deps + overflow arrivals.",
+    S5: "16R dedicated to Medium arrivals to cut wake gaps.",
+}
+
+
+def label(s):
+    return NAME[s] + (" *" if s in EQUIP else "")
+
+
+# ---------------------------------------------------------------------------
+# Load simulation output
+# ---------------------------------------------------------------------------
+def _cmp_path(year):
+    return os.path.join(BASE, f"comparison_all_scenarios{'' if year == YEARS[0] else '_' + year}.csv")
+
+
+def _res_path(sc, year):
+    return os.path.join(BASE, f"results_{sc if year == YEARS[0] else sc + '_' + year}.csv")
+
+
+def load_comparison():
+    data = {}
+    for y in YEARS:
+        p = _cmp_path(y)
+        if not os.path.isfile(p):
+            sys.exit(f"Missing {p}\nRun first:  python fukuoka_bluesky_sim.py --all --all-years")
+        data[y] = {r["scenario"]: r for r in csv.DictReader(open(p, encoding="utf-8"))}
+    return data
+
+
+def peak_delays(sc, year, hour):
+    """(avg dep, avg arr) delay in s for flights SCHEDULED in the given hour."""
+    dep, arr = [], []
+    for r in csv.DictReader(open(_res_path(sc, year), encoding="utf-8")):
+        if int(r["sched"].split(":")[0]) == hour:
+            (dep if r["movement"] == "DEP" else arr).append(float(r["delay_s"]))
+    avg = lambda xs: sum(xs) / len(xs) if xs else 0.0
+    return avg(dep), avg(arr)
+
+
+def late_count(sc, year):
+    """Movements served after the 22:00 curfew (spillover)."""
+    return sum(1 for r in csv.DictReader(open(_res_path(sc, year), encoding="utf-8"))
+               if r["actual"] > "22:00:00")
+
+
+def load_sim():
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+                        "fukuoka_bluesky_sim.py")
+    spec = importlib.util.spec_from_file_location("fuk_sim", path)
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    return mod
+
+
+D = load_comparison()
+SIM = load_sim()
+P = YEARS[0]
+
+
+def v(y, s, k): return float(D[y][s][k])
+def dep(y, s): return v(y, s, "avg_dep_delay_s")
+def arr(y, s): return v(y, s, "avg_arr_hold_s")
+def mx(y, s): return max(v(y, s, "max_dep_delay_s"), v(y, s, "max_arr_hold_s"))
+def mean(y, s): return (dep(y, s) + arr(y, s)) / 2
+def sec(x): return f"{x:.0f}"
+
+
+row0 = D[P][S0]
+TOTAL = {y: int(D[y][S0]["total"]) for y in YEARS}
+N_ARR, N_DEP = int(row0["arrivals"]), int(row0["departures"])
+PEAK_LBL, PEAK_N = row0["peak_demand_hour"], int(row0["peak_demand_count"])
+PEAK_H = int(PEAK_LBL.split(":")[0])
+PK = {s: peak_delays(s, P, PEAK_H) for s in ORDER}
+APRON = {y: dep(y, S3B) - dep(y, S3A) for y in YEARS}
+LATE = {s: late_count(s, "2035") for s in ORDER}
+N_HEAVY = sum(1 for f in SIM.load_flights(SIM.INPUT_CSV, P) if f["wake"] == "H")
+g30, g35 = SIM.GROWTH["2030"], SIM.GROWTH["2035"]
+
+# ---------------------------------------------------------------------------
+# Document helpers
+# ---------------------------------------------------------------------------
 doc = Document()
 doc.styles["Normal"].font.name = "Calibri"
 doc.styles["Normal"].font.size = Pt(11)
@@ -29,15 +138,11 @@ def h2(t): return doc.add_heading(t, level=2)
 def para(t, b=False, i=False):
     p = doc.add_paragraph(); r = p.add_run(t); r.bold = b; r.italic = i; return p
 def bullet(t): return doc.add_paragraph(t, style="List Bullet")
+def numbered(t): return doc.add_paragraph(t, style="List Number")
 
 
 def figure(filename, caption, width_in=6.2):
-    """Embed a PNG from output/figures/ with an italic caption.
-
-    If the figure is missing (charts not generated yet), insert a placeholder
-    note instead of failing, so the doc still builds. Regenerate figures with:
-        python make_charts.py
-    """
+    """Embed a PNG from output/figures/ with an italic caption (placeholder if missing)."""
     path = os.path.join(FIG_DIR, filename)
     if os.path.isfile(path):
         p = doc.add_paragraph(); p.alignment = WD_ALIGN_PARAGRAPH.CENTER
@@ -46,7 +151,6 @@ def figure(filename, caption, width_in=6.2):
         para(f"[figure {filename} not found — run: python make_charts.py]", i=True)
     cap = doc.add_paragraph(); cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
     cap.add_run(caption).italic = True
-    return cap
 
 
 def table(headers, rows):
@@ -57,9 +161,8 @@ def table(headers, rows):
         c.paragraphs[0].add_run(htext).bold = True
     for row in rows:
         cells = t.add_row().cells
-        for i, v in enumerate(row):
-            cells[i].text = str(v)
-    return t
+        for i, val in enumerate(row):
+            cells[i].text = str(val)
 
 
 # ---------------------------------------------------------------------------
@@ -67,217 +170,218 @@ def table(headers, rows):
 # ---------------------------------------------------------------------------
 doc.add_heading("Fukuoka Airport Runway-Capacity Simulation — Findings", level=0)
 sub = doc.add_paragraph(); sub.alignment = WD_ALIGN_PARAGRAPH.CENTER
-sub.add_run("BlueSky-based study. June 2023 schedule, six runway scenarios "
-            "(S0, S1, S2A, S2B, S3, S4), three traffic levels "
-            "(2023 / 2030 / 2035).").italic = True
+sub.add_run("BlueSky-based study. December 2026 schedule, seven runway scenarios "
+            "(S0, S1, S2, S3A, S3B, S4, S5), three traffic levels "
+            "(2026 / 2030 / 2035).").italic = True
 doc.add_paragraph()
-para("Scope note: delays are measured against each flight's scheduled time, "
-     "using ICAO Doc 4444 wake-separation minima. All arrivals obey a single "
-     "serialized landing stream across the two close-parallel runways (the "
-     "Phase C correctness fix; see Section 3). Full citations in "
-     "docs/REFERENCES.md.", i=True)
+para("Scope note: delays are per-movement queueing delay measured against each "
+     "flight's scheduled time, in SECONDS, using ICAO Doc 4444 wake-separation "
+     "minima. Dual-runway arrivals are modelled as a DEPENDENT STAGGERED stream "
+     "with a 1.5 NM diagonal across the two close-parallel runways (FAA AIM "
+     "5-4-14(e)); independent simultaneous parallel approaches are excluded "
+     "because FUK's 210.6 m spacing is below the 4,300 ft AIM 5-4-15 floor. "
+     "Scenarios marked * land aircraft on 16R and are '16R-equipped' "
+     "counterfactuals (see Section 3). Full citations in docs/REFERENCES.md.", i=True)
 
 # ---------------------------------------------------------------------------
-# 1. PRESENT-DAY RESULTS
+# 1. SCENARIO SET
 # ---------------------------------------------------------------------------
-h1("1. Present-Day Results (June 2023, 455 movements)")
-
-table(
-    ["Scenario", "Runway split", "Avg dep delay", "Avg arr hold", "Max delay"],
-    [
-        ["S0 SINGLE", "all on 16L (1 runway)", "9m52s", "9m33s", "27m38s"],
-        ["S1 SEGREGATED (as-built)", "arr → 16L; intl dep → 16R", "4m42s", "5m58s", "17m42s"],
-        ["S2A MIXED (apron relaxed)", "any flight → either runway", "1m24s", "3m04s", "11m33s"],
-        ["S2B MIXED (apron enforced)", "DOM → 16L; INT → 16R (arr & dep)", "4m18s", "5m12s", "15m25s"],
-        ["S3 SEMI-MIXED", "arr → 16L; dep → 16R + overflow", "4m57s", "2m47s", "17m58s"],
-        ["S4 DEDICATED-MEDIUM", "med arr → 16R; heavy arr → 16L", "4m43s", "4m45s", "20m36s"],
-    ],
-)
-para("Peak demand is 36 movements/hour at 09:00 in every scenario. All six "
-     "process the same 455 movements (227 arrivals, 228 departures). S2A and "
-     "S2B are the same MIXED operation under two runway-assignment policies: "
-     "S2A lifts the apron-side convention (the operational-improvement "
-     "ceiling), S2B enforces it (current practice). The gap between them is "
-     "the cost of the convention — about 2m54s of departure delay today.")
-
-figure("fig1_present_day_delays.png",
-       "Figure 1. Present-day (June 2023) average departure and arrival delay "
-       "by scenario. S2A (apron relaxed) is the lowest; S2B (apron enforced) "
-       "sits close to the as-built S1.")
+h1("1. Scenario Set")
+para("Seven scenarios span the historical baseline, the current published AIP "
+     "mode, and the regulation-permitted dual-runway options. Scenarios marked "
+     "* put arrivals on 16R and therefore require 16R to be fitted with an "
+     "approach-aid system (it currently has Nil approach lighting).")
+table(["Scenario", "What it is", "16R equip?"],
+      [[NAME[s], WHAT[s], ("yes *" if s in EQUIP else ("n/a" if s == S0 else "no (as-equipped)"))]
+       for s in ORDER])
+para("Excluded by geometry: independent simultaneous parallel approaches "
+     "(Changi 2d/2e) need ≥4,300 ft spacing; FUK has 210.6 m (691 ft).", i=True)
 
 # ---------------------------------------------------------------------------
-# 2. GROWTH RESULTS
+# 2. PRESENT-DAY RESULTS
 # ---------------------------------------------------------------------------
-h1("2. Future-Growth Results (2030 and 2035)")
+h1(f"2. Present-Day Results (December 2026, {TOTAL[P]} movements)")
+para("Average per-movement delay, in seconds, over the whole operating day "
+     f"(07:00–22:00), and for flights scheduled in the peak hour ({PEAK_LBL}):")
+table(["Scenario", "Avg dep (s)", "Avg arr (s)", "Max delay (s)",
+       f"Peak {PEAK_LBL} dep / arr (s)"],
+      [[label(s), sec(dep(P, s)), sec(arr(P, s)), sec(mx(P, s)),
+        f"{sec(PK[s][0])} / {sec(PK[s][1])}"] for s in ORDER])
+para(f"Peak demand is {PEAK_N} movements/hour at {PEAK_LBL}. All scenarios process "
+     f"the same {TOTAL[P]} movements ({N_ARR} arrivals, {N_DEP} departures; "
+     f"{N_HEAVY} Heavy). The current AIP (S1, as-equipped today) averages "
+     f"{sec(dep(P, S1))} s departure / {sec(arr(P, S1))} s arrival delay. Equipping "
+     "16R for arrivals and running a dependent-staggered operation (S2) cuts "
+     f"arrival holding to {sec(arr(P, S2))} s, about {arr(P, S1) / arr(P, S2):.1f}× lower.")
+figure("fig1_present_day_delays_allday.png",
+       "Figure 1. Present-day (December 2026) average delay by scenario, whole "
+       "operating day, in seconds. * = requires 16R equipped for arrivals.")
+figure("fig1_present_day_delays_peak.png",
+       f"Figure 2. Same comparison for flights scheduled in the peak hour "
+       f"({PEAK_LBL}). S1 holds peak-hour arrivals {sec(PK[S1][1])} s on average, "
+       f"versus {sec(PK[S2][1])} s for S2.")
 
-para("The same five scenarios were re-run at the official Kyushu Regional "
-     "Development Bureau forecast traffic levels (Section 4). Average delays "
-     "(departure / arrival) by year:")
+# ---------------------------------------------------------------------------
+# 3. THE 16R-EQUIPMENT ARGUMENT
+# ---------------------------------------------------------------------------
+h1("3. Why 16R Equipment Matters (the central finding)")
+para("16R/34L currently has Nil approach lighting (AIP AD2.12/AD2.23): no "
+     "PALS, no touchdown-zone lights, no distance markers. As-equipped it can "
+     "only serve departures, which is exactly the current AIP mode (S1). The "
+     "simulation shows what equipping 16R for arrivals would buy:")
+bullet(f"Arrival holding today: S1 (as-equipped) {sec(arr(P, S1))} s → S2 "
+       f"(dependent-staggered, 16R equipped) {sec(arr(P, S2))} s. In the peak hour: "
+       f"{sec(PK[S1][1])} s → {sec(PK[S2][1])} s.")
+bullet("The gain does not need independent parallel approaches: FUK's 210.6 m "
+       "spacing forbids those (AIM 5-4-15), but AIM 5-4-14(e) permits DEPENDENT "
+       "STAGGERED parallel arrivals with a 1.5 NM diagonal at sub-2500 ft "
+       "spacing, which is what S2 models.")
+para("The dual-arrival scenarios (S2–S5) are achievable only if 16R is equipped, "
+     "and they quantify the delay reduction that equipment would deliver.", i=True)
 
-table(
-    ["Scenario", "2023 (dep/arr)", "2030 (dep/arr)", "2035 (dep/arr)"],
-    [
-        ["S0 SINGLE", "9m52 / 9m33", "30m57 / 32m43", "38m52 / 43m40"],
-        ["S1 SEGREGATED", "4m42 / 5m58", "10m28 / 12m08", "14m55 / 18m51"],
-        ["S2A MIXED (apron relaxed)", "1m24 / 3m04", "1m49 / 3m23", "1m46 / 3m37"],
-        ["S2B MIXED (apron enforced)", "4m18 / 5m12", "6m42 / 6m58", "7m03 / 7m39"],
-        ["S3 SEMI-MIXED", "4m57 / 2m47", "6m48 / 3m06", "6m05 / 3m14"],
-        ["S4 DEDICATED-MEDIUM", "4m43 / 4m45", "6m28 / 5m55", "6m46 / 6m15"],
-    ],
-)
-para("Daily movements grow 455 → 491 (2030) → 505 (2035). The cost of the "
-     "apron convention (S2B − S2A, avg departure delay) widens with traffic: "
-     "+2m54s in 2023, +4m53s in 2030, +5m17s in 2035 — the busier the airport, "
-     "the more the convention constrains it.")
-
-figure("fig2_delay_vs_year.png",
-       "Figure 2. Average delay (departure/arrival mean) versus forecast "
-       "traffic growth. The single runway (S0) climbs steeply; S2A and S3 stay "
-       "near-flat, showing the most headroom under growth.")
-
-figure("fig3_apron_cost.png",
-       "Figure 3. Cost of the apron-side convention: S2A (relaxed) versus S2B "
-       "(enforced) average departure delay. The gap widens from +2.9 min "
-       "(2023) to +5.3 min (2035).")
-
-figure("fig4_hourly_profile.png",
-       "Figure 4. Hourly scheduled demand versus served throughput for S2A in "
-       "2035. Throughput tracks demand and clears the peak-hour backlog, "
-       "touching the two-runway benchmark (40/hr) at 09:00 and 11:00.")
-
+# ---------------------------------------------------------------------------
+# 4. GROWTH RESULTS
+# ---------------------------------------------------------------------------
+h1("4. Future-Growth Results (2030 and 2035)")
+para("The same seven scenarios re-run at the official Kyushu Regional "
+     "Development Bureau forecast traffic (Section 6). Average delay "
+     "(departure / arrival), in seconds, by year:")
+table(["Scenario"] + [f"{y} (dep/arr)" for y in YEARS],
+      [[label(s)] + [f"{sec(dep(y, s))} / {sec(arr(y, s))}" for y in YEARS] for s in ORDER])
+two_rwy_max = max(mean("2035", s) - mean(P, s) for s in ORDER[1:])
+late_txt = ("No scenario pushes movements past the 22:00 curfew in 2035."
+            if not any(LATE.values()) else "Movements served after 22:00 in 2035: "
+            + ", ".join(f"{NAME[s]} {n}" for s, n in LATE.items() if n) + ".")
+para(f"Daily movements grow {TOTAL[P]} → {TOTAL['2030']} (2030) → {TOTAL['2035']} "
+     f"(2035). The official forecast rises only from {SIM.BASELINE_10K:.2f} (2026, "
+     f"interpolated) to {SIM.FORECAST_10K['2035']} (2035) 10k movements/yr, so the "
+     f"added traffic is small. The single runway (S0) degrades most "
+     f"({sec(mean(P, S0))} → {sec(mean('2035', S0))} s mean delay); every two-runway "
+     f"scenario changes by at most +{sec(two_rwy_max)} s. S1 arrival holding goes "
+     f"{sec(arr(P, S1))} → {sec(arr('2035', S1))} s, while S2 stays at "
+     f"{sec(arr(P, S2))} → {sec(arr('2035', S2))} s. {late_txt}")
+figure("fig2_delay_vs_year_allday.png",
+       "Figure 3. Average delay (dep/arr mean, seconds) versus forecast traffic "
+       "growth, whole day.")
+figure("fig2_delay_vs_year_peak.png",
+       f"Figure 4. Same growth view for the peak hour ({PEAK_LBL}) only.")
+figure("fig3_apron_cost_allday.png",
+       "Figure 5. Cost of the apron-side convention: S3A (relaxed) versus S3B "
+       f"(enforced) average departure delay, +{sec(APRON[P])} s ({P}) to "
+       f"+{sec(APRON['2035'])} s (2035).")
 figure("fig4_hourly_grid_2035.png",
-       "Figure 5. Hourly demand versus served, all six scenarios in 2035 "
-       "(shared scale). S0, S1 and S2B push unserved movements past the 22:00 "
-       "curfew (a visible spillover bar); S2A, S3 and S4 clear every hour "
-       "within the operating day.", width_in=6.6)
+       "Figure 6. Hourly demand versus served, all seven scenarios in 2035 "
+       f"(shared scale; peak hour {PEAK_LBL} shaded).", width_in=6.6)
 
 # ---------------------------------------------------------------------------
-# 3. KEY FINDINGS
+# 5. KEY FINDINGS
 # ---------------------------------------------------------------------------
-h1("3. Key Findings")
+h1("5. Key Findings")
 
 h2("Finding 1 — The second runway is the decisive capacity gain")
-para("The single-runway baseline (S0) already averages about 10 minutes of "
-     "delay today, and under forecast growth it collapses: ~31–33 min by 2030 "
-     "and ~39–44 min by 2035, with peaks over an hour. Every two-runway "
-     "scenario is dramatically better. This quantifies why the second runway "
-     "was essential, not optional.")
+para(f"The pre-2025 single runway (S0) averages {sec(mean(P, S0))} s mean delay "
+     f"today and {sec(mean('2035', S0))} s by 2035 (worst case {sec(mx('2035', S0))} s). "
+     f"The current two-runway AIP mode (S1) brings that to {sec(mean(P, S1))} s today.")
 
-h2("Finding 2 — Phase C fixed the simultaneous-landing artifact")
-para("In the earlier Phase B model, MIXED let two aircraft land on 16L and "
-     "16R at the same instant. Fukuoka's runways are only 211 m apart — below "
-     "the 762 m / 2,500 ft floor for ANY simultaneous dual-runway arrivals. "
-     "Phase C now serialises all arrivals into one shared landing stream, so no "
-     "two landings can coincide. The MIXED arrival holding corrected from an "
-     "unrealistic 0m48s to a legal 3m04s (S2A). The other scenarios already "
-     "serialised arrivals, so their numbers barely moved — confirming the fix "
-     "is targeted and correct.")
+h2("Finding 2 — Equipping 16R for arrivals is the next decisive step")
+para("The current AIP (S1) keeps 16R departures-only because it has no approach "
+     "aids. Equipping 16R and running dependent-staggered arrivals (S2) cuts "
+     f"arrival holding from {sec(arr(P, S1))} s to {sec(arr(P, S2))} s today "
+     f"({sec(arr('2035', S1))} s → {sec(arr('2035', S2))} s in 2035).")
 
-h2("Finding 3 — S3 and S4 give the most growth-robust capacity")
-para("S3 SEMI-MIXED and S4 DEDICATED-MEDIUM hold up best as traffic grows. S3 "
-     "keeps arrival holding near 3 minutes even in 2035 (vs ~19 min for the "
-     "as-built S1), by sending departures to the west runway and letting "
-     "arrivals overflow there. S4 reduces wake gaps by grouping medium "
-     "arrivals, mirroring the Changi study's best scenario. These are the "
-     "genuinely realisable improvements for the 211 m close-parallel geometry.")
+h2("Finding 3 — Dependent-staggered is the regulation-faithful dual-arrival mode")
+para("FUK cannot use independent simultaneous parallel approaches (210.6 m ≪ "
+     "4,300 ft, AIM 5-4-15). It CAN use dependent staggered approaches with a "
+     "1.5 NM diagonal (AIM 5-4-14(e)). S2 models exactly this; the earlier "
+     "fully-serialized arrival model was over-conservative and has been replaced.")
 
-h2("Finding 4 — The apron-side convention has a measurable, growing cost")
-para("S2A and S2B isolate one variable: the apron-side runway assignment in "
-     "AIP AD2.20 §1.3 (East apron/domestic → 16L/34R, West apron/international "
-     "→ 16R/34L). S2B enforces it (current practice); S2A relaxes it and lets "
-     "any flight use whichever runway is free. Both obey the same hard "
-     "constraints — wake separation and the serialized arrival stream — so the "
-     "difference between them is purely the price of the convention: +2m54s "
-     "average departure delay today, widening to +5m17s by 2035. The "
-     "convention is not a safety regulation: the AIP itself assigns runways "
-     "\u201cin principle unless otherwise required by ATC,\u201d so relaxing it "
-     "is operationally legitimate (ATC exercising that override at scale), not "
-     "a rule breach. S2A is therefore a realistic operational-improvement "
-     "ceiling, and its gap over S2B is the headroom a more flexible "
-     "ground-movement policy could recover — a gain that grows with traffic.")
+h2("Finding 4 — The apron-side convention has a measurable cost")
+para("S3A and S3B isolate one variable: the apron-side runway assignment (AIP "
+     "AD2.20 §1.3), a published default ATC may override 'in principle'. Both "
+     "obey the same hard constraints, so the gap is the cost of the convention: "
+     f"+{sec(APRON[P])} s average departure delay today ({sec(dep(P, S3B))} − "
+     f"{sec(dep(P, S3A))}), +{sec(APRON['2035'])} s in 2035.")
 
-h2("Finding 5 — Model reproduces the official capacity picture")
-para("Present-day peak demand (36/hr at 09:00) sits above the current "
-     "single-runway benchmark (35/hr) but within the post-expansion two-runway "
-     "benchmarks (38–40/hr) published by the Kyushu Regional Development "
-     "Bureau — an independent validation of the model's assumptions.")
+h2("Finding 5 — S4 and S5 are middle-ground options")
+para(f"S4 SEMI-MIXED keeps arrival holding low ({sec(arr(P, S4))} s today, "
+     f"{sec(arr('2035', S4))} s in 2035) by overflowing arrivals onto 16R, at the "
+     f"cost of {sec(dep(P, S4))} s average departure delay because every departure "
+     f"uses 16R. S5 DEDICATED-MEDIUM gives {sec(dep(P, S5))} s / {sec(arr(P, S5))} s. "
+     "Both require 16R equipped.")
+
+h2("Finding 6 — Model reproduces the official capacity picture")
+b = SIM.BENCHMARK_HR
+para(f"Present-day peak demand ({PEAK_N}/hr at {PEAK_LBL}) is "
+     f"{'above' if PEAK_N > b['current'] else 'within'} the single-runway benchmark "
+     f"({b['current']}/hr) and {'within' if PEAK_N <= b['taxiway'] else 'above'} the "
+     f"post-expansion two-runway benchmarks ({b['taxiway']}–{b['two_runway']}/hr) "
+     "published by the Kyushu Regional Development Bureau.")
 
 # ---------------------------------------------------------------------------
-# 4. GROWTH ASSUMPTIONS
+# 6. GROWTH ASSUMPTIONS
 # ---------------------------------------------------------------------------
-h1("4. Growth Assumptions (how 2030/2035 were built)")
-
+h1("6. Growth Assumptions (how 2030/2035 were built)")
 para("Source: Kyushu Regional Development Bureau, Fukuoka Airport "
      "runway-expansion project re-evaluation, FY Reiwa-1 (2019). Official "
      "annual movement forecasts (fixed-wing, excludes helicopters):")
-table(
-    ["Year", "Official forecast (10k movements/yr)"],
-    [["2017 (actual)", "17.1"], ["2025", "17.7"], ["2030", "17.8"], ["2035", "18.2"]],
-)
-
+table(["Year", "Official forecast (10k movements/yr)"],
+      [["2017 (actual)", "17.1"]] + [[y, f"{x:.1f}"] for y, x in SIM.FORECAST_10K.items()])
 para("Two modelling levers translate these annual totals into the simulation:")
-bullet("Movement growth: each forecast year vs the current ~16.4 (10k/yr) "
-       "capacity baseline. 2030 = 17.8/16.4 ≈ +8% movements; 2035 = 18.2/16.4 "
-       "≈ +11%. The model adds that fraction of flights across the day.")
+bullet(f"Movement growth vs a 2026 baseline of {SIM.BASELINE_10K:.2f} (10k/yr), "
+       "linearly interpolated between the 2025 and 2030 forecasts. "
+       f"2030 = +{g30[0] * 100:.2f}% movements; 2035 = +{g35[0] * 100:.2f}%.")
 bullet("Medium-share uplift: growth is LCC-led (narrow-body = Medium), so some "
-       "Heavies are reclassified as Medium, mirroring the Changi +5% "
-       "assumption. 2030 = +5% medium share; 2035 = +7%.")
-
-para("Official vs assumed: the annual totals (17.8, 18.2) are official. The "
-     "16.4 baseline conversion, the within-day distribution of added flights, "
-     "and the +5%/+7% medium-share figures are documented modelling "
-     "assumptions, adjustable in docs/REFERENCES.md and the GROWTH table in "
-     "fukuoka_bluesky_sim.py.", i=True)
-
+       f"Heavies are reclassified as Medium at {SIM.MEDIUM_PER_MOVE:.2f} × the "
+       "movement uplift (the original +5% medium per +8% movements). "
+       f"2030 = +{g30[1] * 100:.2f}%; 2035 = +{g35[1] * 100:.2f}%.")
+para("Official vs assumed: the annual totals are official. The 2026 "
+     "interpolation, the within-day distribution of added flights, and the "
+     "medium-share ratio are modelling assumptions, set in the GROWTH table in "
+     "fukuoka_bluesky_sim.py (see docs/REFERENCES.md).", i=True)
 para("")
 para("Result files on disk: results_<scenario>[_<year>].csv per run, plus "
-     "comparison_all_scenarios[_<year>].csv per year.", i=True)
+     "comparison_all_scenarios[_<year>].csv per year. Figures in "
+     "output/figures/ (ALL-DAY and PEAK-HOUR variants).", i=True)
 
 # ---------------------------------------------------------------------------
-# 5. REFERENCES
+# 7. REFERENCES
 # ---------------------------------------------------------------------------
-def numbered(t): return doc.add_paragraph(t, style="List Number")
-
-h1("5. References")
-
+h1("7. References")
 para("Journal paper replicated", b=True)
 numbered("Tee, Y. Y. & Zhong, Z. W. (2018). Modelling and simulation studies "
          "of the runway capacity of Changi Airport. The Aeronautical Journal, "
          "122(1253), 1022–1037. doi:10.1017/aer.2018.48")
-
 para("Regulations and standards", b=True)
-numbered("ICAO Doc 4444, PANS-ATM, Chapter 8 (ATS Surveillance Services), "
-         "§8.7.3 / §8.7.4 and Table 8-1 (distance-based wake-turbulence "
-         "separation minima); Figures 8-1A/8-1B (SUPER category).")
+numbered("ICAO Doc 4444, PANS-ATM, Chapter 8, §8.7.3/§8.7.4 and Table 8-1 "
+         "(distance-based wake-turbulence separation minima).")
+numbered("FAA Aeronautical Information Manual (AIM), 12 Oct 2017, §5-4-14 "
+         "Parallel ILS Approaches (Dependent) — incl. 5-4-14(e) staggered "
+         "dependent approaches <2500 ft spacing, 1.5 NM diagonal; §5-4-15 "
+         "Simultaneous Independent approaches (4,300 ft floor — excludes FUK).")
 numbered("ICAO Doc 9643, Manual on Simultaneous Operations on Parallel or "
-         "Near-Parallel Instrument Runways (SOIR) — parallel-runway modes and "
-         "the 1,035 m independent-approach spacing.")
-numbered("FAA Aeronautical Information Manual (AIM) — dependent parallel "
-         "approaches, 1.0 NM diagonal for 2,500–3,600 ft runway spacing.")
-numbered("ICAO/FAA APAC capacity-assessment material — ‘parallel runways "
-         "separated by less than 760 m (2,500 ft)’ category.")
+         "Near-Parallel Instrument Runways (SOIR).")
 numbered("SKYbrary Aviation Safety — Parallel Runway Operation; Simultaneous "
-         "Approaches to Parallel Runways; Precision Runway Monitor (PRM) System.")
-
+         "Approaches to Parallel Runways; Precision Runway Monitor (PRM).")
 para("Official Fukuoka Airport documents", b=True)
+numbered("Fukuoka Airport Domestic & International Flight Schedule, "
+         "2026/12/01–2026/12/31 (as of 2026/11/26) — source of the flight data.")
 numbered("AIP Japan, RJFF (Fukuoka) AD 2, effective 20 March 2025 — AD2.12 "
-         "(runway physical characteristics), AD2.13 (declared distances), "
-         "AD2.20 §1.1/§1.3 (local traffic regulations, runway relations), "
-         "AD2.21 (noise), AD2.23 §2 (ILS). Japan Civil Aviation Bureau.")
+         "(runway physical characteristics; 210.6 m spacing; 16R Nil approach "
+         "lighting), AD2.13 (declared distances), AD2.20 §1.1/§1.3 (local "
+         "traffic regulations, apron-side runway relations), AD2.21 (noise), "
+         "AD2.23 §2 (ILS). Japan Civil Aviation Bureau.")
 numbered("Kyushu Regional Development Bureau — Fukuoka Airport "
          "runway-expansion project evaluation, FY Reiwa-1 (2019). Runway "
          "processing capacity 35 → 38 → 40 movements/hour; annual movement "
-         "forecasts for 2025/2030/2035 (source of the growth assumptions in "
-         "Section 4).")
+         "forecasts for 2025/2030/2035 (source of the growth assumptions, Section 6).")
 numbered("Fukuoka Airport PI Report, Steps 1–2 — representative 32/hr runway "
          "processing capacity and peak-hour definitions.")
 numbered("‘Fukuoka Airport (FUK) Capacity Analysis 2015’, Japan Civil Aviation "
          "Bureau — single-runway peak-day traffic analysis (2012–2014) and the "
          "210 m close-parallel second-runway plan.")
-
 para("")
-para("Full reference detail, URLs, and the computed 211 m spacing derivation "
-     "are in docs/REFERENCES.md in the project repository.", i=True)
+para("Full reference detail, URLs, the 210.6 m spacing derivation, and the "
+     "dependent-parallel (AIM 5-4-14) basis are in docs/REFERENCES.md.", i=True)
 
 doc.save(OUT)
 print(f"Wrote {OUT}")

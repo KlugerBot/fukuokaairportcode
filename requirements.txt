@@ -2,4 +2,5 @@
 bluesky-simulator==1.1.1   # TU Delft ATM simulator (headless-capable)
 python-docx                # Word presentation document generation
 openpyxl                   # Excel (.xlsx) flight workbook generation
+matplotlib                 # charts (make_charts.py)
 pymupdf                    # PDF text extraction (AIP parsing)
