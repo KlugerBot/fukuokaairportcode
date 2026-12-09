@@ -14,6 +14,13 @@ from docx import Document
 from docx.shared import Pt, RGBColor, Inches
 from docx.enum.text import WD_ALIGN_PARAGRAPH
 from paths import out                   # base-dir-aware output path
+from flight_data import build_flights   # Dec 2026 timetable (for live counts)
+from aircraft_types import assign_type  # wake classifier (for live mix %)
+
+_SCHED = build_flights(include_cancelled=False, daily_only=False)
+_DAILY = build_flights(include_cancelled=False, daily_only=True)
+_HEAVY_PCT = round(100 * sum(assign_type(f.flight_no, f.sector, f.iata)[1] == "H"
+                             for f in _DAILY) / len(_DAILY))
 
 OUT = out("Fukuoka_Runway_Capacity_Study.docx")
 
@@ -78,7 +85,7 @@ r.italic = True
 meta = doc.add_paragraph()
 meta.alignment = WD_ALIGN_PARAGRAPH.CENTER
 meta.add_run("Fukuoka Airport dual close-parallel runway configuration "
-             "(effective 20 March 2025) · Schedule basis: June 2023")
+             "(effective 20 March 2025) · Schedule basis: December 2026")
 
 doc.add_paragraph()
 para("Scope note: every operational rule, separation value, and capacity "
@@ -255,7 +262,7 @@ para("S2A and S2B are a matched pair: the same MIXED operation under two "
 para("Excluded by design (geometry/regulation): the independent-runway "
      "scenarios 2d and 2e, because 211 m < 762 m.", italic=True)
 
-para("Each scenario is run at three traffic levels: PRESENT (June 2023 "
+para("Each scenario is run at three traffic levels: PRESENT (December 2026 "
      "schedule) and two FUTURE-GROWTH years (2030 and 2035), which raise both "
      "the movement count and the Medium-aircraft share, mirroring Changi’s +5% "
      "medium assumption and anchored to Fukuoka’s official Kyushu Regional "
@@ -290,20 +297,24 @@ para("BlueSky (TU Delft open-source ATM simulator) replaces the commercial "
      "a thin Python runner that executes it and logs per-flight results.")
 
 h2("6.2 Flight data")
-para("The June 2023 Fukuoka timetable (domestic + international) was transcribed "
-     "into a structured dataset (507 scheduled movements; ~455 daily-operating "
-     "after removing cancelled/date-restricted services). Each flight is one "
+para("The December 2026 Fukuoka timetable (2026/12/01–31, as of 2026/11/26; "
+     "domestic + international) was transcribed into a structured dataset "
+     f"({len(_SCHED)} scheduled movements; {len(_DAILY)} daily-operating after "
+     "removing cancelled/date-restricted services). Same-airline flights that "
+     "alternate by weekday and together run every day are merged into one "
+     "daily movement with a combined callsign (e.g. MM160/MM162), which is "
+     "also used in BlueSky. Each flight is one "
      "movement at FUK: a departure uses its FUK departure time; an arrival uses "
      "its FUK arrival time.")
 
 h2("6.3 Aircraft types and wake categories")
 para("The timetable lists no aircraft types, so types are assigned by a "
-     "documented fleet-based heuristic grounded in published 2023 fleet facts "
+     "documented fleet-based heuristic grounded in published fleet facts "
      "(e.g. ANA/JAL fly widebody 777/787/A350 on the Haneda trunk; Skymark/"
      "StarFlyer/Peach/Jetstar/Spring are all narrowbody; FDA/IBEX fly regional "
-     "jets). Narrow-body = MEDIUM; wide-body = HEAVY. FUK June 2023 has no "
+     "jets). Narrow-body = MEDIUM; wide-body = HEAVY. FUK December 2026 has no "
      "A380 (SUPER) and no scheduled LIGHT traffic. The resulting mix is about "
-     "70% Medium / 30% Heavy.")
+     f"{100 - _HEAVY_PCT}% Medium / {_HEAVY_PCT}% Heavy.")
 
 h2("6.4 Separation rules")
 para("Arrivals are modelled as instrument approaches to the preferential "

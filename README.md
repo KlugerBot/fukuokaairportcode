@@ -12,7 +12,7 @@ To run the simulation on your own laptop, you need just:
 
 ```
 fukuoka_bluesky_sim.py     <- the simulation
-fukuoka_flights.csv        <- the flight data (already in this repo)
+fukuoka_flights.csv        <- the flight data: December 2026 timetable (already in this repo)
 ```
 
 Put them in the same folder, then:
@@ -30,11 +30,14 @@ That's the whole simulation. Nothing else is required to run it.
 ```bash
 python fukuoka_bluesky_sim.py --scenario S0_SINGLE           # single-runway baseline
 python fukuoka_bluesky_sim.py --scenario S1_SEGREGATED       # as-built (default)
-python fukuoka_bluesky_sim.py --scenario S2_MIXED            # both runways mixed
+python fukuoka_bluesky_sim.py --scenario S2A_MIXED_RELAXEDAPRONRULES  # mixed, apron rule relaxed
+python fukuoka_bluesky_sim.py --scenario S2B_MIXED_CURRENTAPRONRULES  # mixed, apron rule enforced
 python fukuoka_bluesky_sim.py --scenario S3_SEMI_MIXED       # arrivals + overflow
 python fukuoka_bluesky_sim.py --scenario S4_DEDICATED_MEDIUM # medium-arrival runway
 python fukuoka_bluesky_sim.py --bluesky                      # run headless BlueSky
 python fukuoka_bluesky_sim.py --save                         # write results_<scenario>.csv
+python fukuoka_bluesky_sim.py --year 2035                    # growth year: 2026 (default), 2030, 2035
+python fukuoka_bluesky_sim.py --all --all-years              # every scenario, every year + comparison CSVs
 ```
 
 ### Output location
@@ -52,6 +55,16 @@ beside the script.
 
 ---
 
+## Flight data notes
+
+- Daily-operating movements only (480). Cancelled (運休) and date-restricted
+  flights are excluded.
+- Same-airline flights that alternate by weekday and together run every day
+  are merged into one daily movement with a combined callsign, e.g.
+  `MM160/MM162`, `SKY502/SKY504/SKY506`. BlueSky uses that callsign as-is.
+- The June 2023 data used earlier in the study is in the git history
+  (before PR #5).
+
 ## Regenerating the flight data (optional)
 
 `fukuoka_flights.csv` is already committed, so you normally never touch this.
@@ -64,7 +77,7 @@ python export_flights_csv.py     # needs src/flight_data.py + src/aircraft_types
 | To rebuild the CSV you need | Why |
 |-----------------------------|-----|
 | `export_flights_csv.py`     | the exporter |
-| `src/flight_data.py`        | the transcribed June 2023 timetable |
+| `src/flight_data.py`        | the transcribed December 2026 timetable (2026/12/01–31, as of 2026/11/26) |
 | `src/aircraft_types.py`     | the fleet-based wake-category classifier |
 
 ---
@@ -75,7 +88,8 @@ python export_flights_csv.py     # needs src/flight_data.py + src/aircraft_types
 |------|---------------|------------------|
 | S0_SINGLE           | pre-2025 baseline | one runway, all traffic |
 | S1_SEGREGATED       | 1a | arrivals -> 16L; west (intl) deps -> 16R |
-| S2_MIXED            | 1b | both runways mixed (experimental) |
+| S2A_MIXED_RELAXEDAPRONRULES | 1b | both runways mixed, any flight on either runway |
+| S2B_MIXED_CURRENTAPRONRULES | 1b | both runways mixed, domestic → 16L, international → 16R |
 | S3_SEMI_MIXED       | 2c | arrivals -> 16L; 16R = deps + overflow arr |
 | S4_DEDICATED_MEDIUM | 2f (dependent) | 16R dedicated to Medium arrivals |
 

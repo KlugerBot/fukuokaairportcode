@@ -1,5 +1,5 @@
 """
-Generate an Excel workbook (.xlsx) of ALL Fukuoka June 2023 flights.
+Generate an Excel workbook (.xlsx) of ALL Fukuoka December 2026 flights.
 
 Sheets:
   1. "All Flights"   - one row per movement (the clean, machine-readable form).
@@ -23,7 +23,7 @@ from flight_data import build_flights
 from aircraft_types import assign_type
 from paths import out
 
-OUT = out("fukuoka_flights_june2023.xlsx")
+OUT = out("fukuoka_flights_dec2026.xlsx")
 
 HEADER_FILL = PatternFill("solid", fgColor="1F4E78")   # dark blue header
 HEADER_FONT = Font(color="FFFFFF", bold=True)

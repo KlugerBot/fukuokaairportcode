@@ -5,7 +5,7 @@ Reads the comparison CSVs produced by fukuoka_bluesky_sim.py --all --all-years
 and writes a presentation-ready figure pack (PNG) into output/figures/.
 
 Figures produced:
-    fig1_present_day_delays.png   grouped bars: avg dep + arr delay per scenario (2023)
+    fig1_present_day_delays.png   grouped bars: avg dep + arr delay per scenario (2026)
     fig2_delay_vs_year.png        line chart: avg total delay vs year, per scenario
     fig3_apron_cost.png           the S2A-vs-S2B gap (cost of the apron convention)
     fig4_hourly_profile.png       hourly demand-vs-served for one scenario+year
@@ -41,7 +41,7 @@ if not os.path.isdir(BASE_DIR):
 FIG_DIR = os.path.join(BASE_DIR, "output", "figures")
 os.makedirs(FIG_DIR, exist_ok=True)
 
-YEARS = ["2023", "2030", "2035"]
+YEARS = ["2026", "2030", "2035"]          # 2026 = present day (Dec 2026 timetable)
 
 # Short, legible labels for the x-axis / legend (full keys are long).
 SHORT = {
@@ -59,7 +59,7 @@ ORDER = list(SHORT)                          # fixed scenario order on every cha
 # Data loading
 # --------------------------------------------------------------------------
 def comparison_path(year):
-    tag = "" if year == "2023" else f"_{year}"
+    tag = "" if year == YEARS[0] else f"_{year}"
     return os.path.join(BASE_DIR, f"comparison_all_scenarios{tag}.csv")
 
 
@@ -77,6 +77,8 @@ def load_year(year):
                 "avg_dep_min": int(r["avg_dep_delay_s"]) / 60.0,
                 "avg_arr_min": int(r["avg_arr_hold_s"]) / 60.0,
                 "total": int(r["total"]),
+                "peak_hr": r["peak_demand_hour"],
+                "peak_cnt": int(r["peak_demand_count"]),
             }
     return rows
 
@@ -89,7 +91,7 @@ def load_all_years():
 # Figure 1 - present-day scenario comparison (grouped bars)
 # --------------------------------------------------------------------------
 def fig_present_day(data):
-    d = data["2023"]
+    d = data[YEARS[0]]
     scen = [s for s in ORDER if s in d]
     dep = [d[s]["avg_dep_min"] for s in scen]
     arr = [d[s]["avg_arr_min"] for s in scen]
@@ -104,8 +106,9 @@ def fig_present_day(data):
     ax.set_xticks(list(x))
     ax.set_xticklabels([SHORT[s] for s in scen], fontsize=9)
     ax.set_ylabel("Average delay (minutes)")
-    ax.set_title("Fukuoka present-day (June 2023) average delay by scenario\n"
-                 "455 movements, peak 36/hr at 09:00")
+    any_s = d[scen[0]]
+    ax.set_title("Fukuoka present-day (December 2026) average delay by scenario\n"
+                 f"{any_s['total']} movements, peak {any_s['peak_cnt']}/hr at {any_s['peak_hr']}")
     ax.legend()
     ax.grid(axis="y", alpha=0.3)
     for bars in (b1, b2):
@@ -125,7 +128,7 @@ def fig_delay_vs_year(data):
     fig, ax = plt.subplots(figsize=(10, 6))
     markers = ["o", "s", "^", "v", "D", "P"]
     for i, s in enumerate(ORDER):
-        if s not in data["2023"]:
+        if s not in data[YEARS[0]]:
             continue
         # average of dep + arr delay as the single "total delay" line
         ys = [(data[y][s]["avg_dep_min"] + data[y][s]["avg_arr_min"]) / 2
@@ -134,8 +137,9 @@ def fig_delay_vs_year(data):
                 label=SHORT[s].replace("\n", " "))
     ax.set_xlabel("Traffic year (official forecast)")
     ax.set_ylabel("Average delay, dep+arr mean (minutes)")
+    totals = " -> ".join(f"{data[y][ORDER[0]]['total']} ({y})" for y in YEARS)
     ax.set_title("Average delay vs forecast traffic growth, by scenario\n"
-                 "455 (2023) -> 491 (2030) -> 505 (2035) daily movements")
+                 f"{totals} daily movements")
     ax.legend(fontsize=8, loc="upper left")
     ax.grid(alpha=0.3)
     out = os.path.join(FIG_DIR, "fig2_delay_vs_year.png")
@@ -179,7 +183,7 @@ def fig_apron_cost(data):
 # --------------------------------------------------------------------------
 def fig_hourly_profile(scenario, year):
     """Read the per-flight results CSV for one run and plot demand vs served."""
-    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    tag = scenario if year == YEARS[0] else f"{scenario}_{year}"
     path = os.path.join(BASE_DIR, f"results_{tag}.csv")
     if not os.path.isfile(path):
         print(f"  (skip fig4: {path} not found; run with --save)")
@@ -230,7 +234,7 @@ def _draw_hourly(ax, hours, dvals, svals, legend=False):
 
 
 def _results_path(scenario, year):
-    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    tag = scenario if year == YEARS[0] else f"{scenario}_{year}"
     return os.path.join(BASE_DIR, f"results_{tag}.csv")
 
 

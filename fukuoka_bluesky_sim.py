@@ -13,6 +13,11 @@ HOW TO RUN (VSCode):
         python fukuoka_bluesky_sim.py --scenario S0_SINGLE   # single-runway baseline
         python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
         python fukuoka_bluesky_sim.py --save          # also write results CSV
+        python fukuoka_bluesky_sim.py --all --all-years   # every scenario, 2026/2030/2035
+
+Flight data: Fukuoka December 2026 timetable (fukuoka_flights.csv, 480 daily
+movements). Weekday-alternating flights carry combined callsigns such as
+"MM160/MM162"; these are used as-is in the BlueSky scenario.
 
 Scenarios:
     S0_SINGLE                      one runway, all traffic (pre-2025 baseline)
@@ -84,24 +89,37 @@ DEP_SEP_DEFAULT_S = 90
 BENCHMARK_HR = {"current": 35, "taxiway": 38, "two_runway": 40}   # official FUK figures
 
 # --- Future-growth settings (Kyushu Reg. Dev. Bureau R1 forecast; see docs) --
-# Official annual movements: 2025=17.7, 2030=17.8, 2035=18.2 (万回/yr), vs the
-# current ~16.4 万回/yr capacity baseline. We translate to a movement-count
-# uplift and (LCC-led) Medium-share uplift, mirroring Changi's +5% medium.
+# Official annual movements (万回/yr): 2025=17.7, 2030=17.8, 2035=18.2.
+# Present day = December 2026 timetable. Its annual level is not published in
+# that forecast, so it is linearly interpolated between 2025 and 2030:
+#     2026 = 17.7 + (17.8 - 17.7) * 1/5 = 17.72 万回/yr
+# Movement uplift = forecast / 17.72 - 1.
+# Medium-share uplift keeps the ratio used in the original study
+# (+5% medium per +8% movements, i.e. ~0.63 x the movement uplift), mirroring
+# Changi's LCC-led +5% medium assumption.
+FORECAST_10K = {"2025": 17.7, "2030": 17.8, "2035": 18.2}         # official
+BASELINE_10K = FORECAST_10K["2025"] + (FORECAST_10K["2030"] - FORECAST_10K["2025"]) * 1 / 5
+MEDIUM_PER_MOVE = 0.63                                            # 0.05 / 0.08
+
+def _growth(year):
+    move = FORECAST_10K[year] / BASELINE_10K - 1.0                # e.g. 2035: +2.7%
+    return (move, move * MEDIUM_PER_MOVE)
+
 GROWTH = {
     # year: (extra movement fraction, medium-share uplift fraction)
-    "2023": (0.00, 0.00),   # present day (Dec 2026 schedule as-is; key kept as "2023")
-    "2030": (0.08, 0.05),   # 17.8/16.4 ~ +8% movements, +5% medium share
-    "2035": (0.11, 0.07),   # 18.2/16.4 ~ +11% movements, +7% medium share
+    "2026": (0.00, 0.00),   # present day (December 2026 schedule as-is)
+    "2030": _growth("2030"),  # 17.8/17.72 -> +0.45% movements, +0.28% medium share
+    "2035": _growth("2035"),  # 18.2/17.72 -> +2.7% movements,  +1.7% medium share
 }
 
 # ============================================================================
 # 2. DATA: read the flight CSV into simple dict rows
 # ============================================================================
-def load_flights(path, year="2023"):
+def load_flights(path, year="2026"):
     """
     Read the CSV; return list of dicts with sched_sec added; keep op-window only.
 
-    year : "2023" (present) or a GROWTH key ("2030"/"2035"). Growth applies:
+    year : "2026" (present, Dec 2026 timetable) or a GROWTH key ("2030"/"2035"). Growth applies:
       (1) a Medium-share uplift (reclassify some Heavies as Medium), and
       (2) a movement uplift (clone a fraction of flights to add traffic),
       per the official Kyushu Reg. Dev. Bureau forecast (see docs/REFERENCES.md).
@@ -392,8 +410,8 @@ def run_bluesky(scn_path, step_dt=5):
 # ============================================================================
 # 9. OPTIONAL: write per-flight results back to CSV
 # ============================================================================
-def save_results(flights, scenario, year="2023"):
-    tag = scenario if year == "2023" else f"{scenario}_{year}"
+def save_results(flights, scenario, year="2026"):
+    tag = scenario if year == "2026" else f"{scenario}_{year}"
     path = os.path.join(BASE_DIR, f"results_{tag}.csv")
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -408,9 +426,9 @@ def save_results(flights, scenario, year="2023"):
 # ============================================================================
 # 9b. SUMMARY ACROSS SCENARIOS (the before/after comparison)
 # ============================================================================
-def write_comparison(all_metrics, year="2023"):
+def write_comparison(all_metrics, year="2026"):
     """Write one comparison CSV: one row per scenario, key metrics side by side."""
-    tag = "" if year == "2023" else f"_{year}"
+    tag = "" if year == "2026" else f"_{year}"
     path = os.path.join(BASE_DIR, f"comparison_all_scenarios{tag}.csv")
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
@@ -426,7 +444,7 @@ def write_comparison(all_metrics, year="2023"):
     print(f"\nComparison summary written: {path}")
 
 
-def print_comparison_table(all_metrics, year="2023"):
+def print_comparison_table(all_metrics, year="2026"):
     """Print a readable side-by-side comparison table to the console."""
     mins = lambda s: f"{int(round(s))//60}m{int(round(s))%60:02d}s"
     print("\n" + "=" * 78)
@@ -462,12 +480,12 @@ def collect_metrics(flights, rwys, scenario):
     }
 
 
-def run_one(scenario, year="2023", do_bluesky=False, do_save=False):
+def run_one(scenario, year="2026", do_bluesky=False, do_save=False):
     """Run a single scenario: sequence, report, write .scn, optional sim/save."""
     flights = load_flights(INPUT_CSV, year=year)               # fresh data each run
     rwys = sequence(flights, scenario)                         # arrival-dependency on
     report(flights, rwys, scenario)
-    tag = scenario if year == "2023" else f"{scenario}_{year}"
+    tag = scenario if year == "2026" else f"{scenario}_{year}"
     scn = os.path.join(BASE_DIR, f"{tag}.scn")
     write_scn(flights, scn)
     print(f"\nBlueSky scenario written: {scn}")
@@ -483,8 +501,8 @@ def run_one(scenario, year="2023", do_bluesky=False, do_save=False):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", default="S1_SEGREGATED", choices=list(POLICIES))
-    ap.add_argument("--year", default="2023", choices=list(GROWTH),
-                    help="traffic year: 2023 (present), 2030 or 2035 (growth)")
+    ap.add_argument("--year", default="2026", choices=list(GROWTH),
+                    help="traffic year: 2026 (present), 2030 or 2035 (growth)")
     ap.add_argument("--all", action="store_true",
                     help="run EVERY scenario, save each + a comparison CSV")
     ap.add_argument("--all-years", action="store_true",
@@ -495,7 +513,7 @@ def main():
 
     if args.all:
         years = list(GROWTH) if args.all_years else [args.year]
-        for yr in years:                                        # 2023 (+2030,2035)
+        for yr in years:                                        # 2026 (+2030,2035)
             all_metrics = []
             for sc in POLICIES:                                 # S0..S4 in order
                 all_metrics.append(run_one(sc, year=yr,

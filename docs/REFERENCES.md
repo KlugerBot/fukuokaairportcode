@@ -99,6 +99,22 @@ Kyushu Regional Development Bureau, FY Reiwa-1 project-evaluation panel
 - After 2nd runway: **18.8 万回/yr (40/hr)**, extendable to 21.1 万回/yr.
 PI report representative hourly capacity value: **32/hr**.
 
+### 5a. Growth years used in the simulation
+
+Official annual movement forecast (same source): 2025 = **17.7**, 2030 =
+**17.8**, 2035 = **18.2** 万回/yr. The present-day schedule is December 2026,
+so its annual level is linearly interpolated: 17.7 + 0.1 × 1/5 = **17.72**.
+
+| Year | Movement uplift | Medium-share uplift |
+|------|-----------------|---------------------|
+| 2026 | 0 (baseline)    | 0                   |
+| 2030 | 17.8/17.72 − 1 = +0.45% | +0.28% |
+| 2035 | 18.2/17.72 − 1 = +2.71% | +1.71% |
+
+Medium-share uplift = 0.63 × movement uplift (the ratio used in the original
+June 2023 study: +5% medium per +8% movements). Both are modelling
+assumptions, set in `GROWTH` in `fukuoka_bluesky_sim.py`.
+
 ## 6. Primary paper being replicated
 
 Tee, Y. Y. and Zhong, Z. W. (2018). "Modelling and simulation studies of the

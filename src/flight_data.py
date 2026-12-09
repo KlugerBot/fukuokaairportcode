@@ -22,6 +22,11 @@ Transcription rules (same convention as the June 2023 version):
   * Date-restricted / day-of-week-only flights -> daily=False (kept, flagged).
   * Cancelled services (運休 / CXL) -> note="CXL", daily=False; excluded by
     build_flights() unless include_cancelled=True.
+  * Same-airline flights that alternate by weekday and TOGETHER run every day
+    (MM160/MM162, MM159/MM161, SKY502/SKY504/SKY506) are merged into ONE daily
+    entry whose flight_no lists every number, e.g. "MM160/MM162". That combined
+    string is also the BlueSky callsign (BlueSky accepts "/" in callsigns).
+    The timing used is the member that operates on the most December days.
   * December 2026 starts on a Tuesday (Tue/Wed/Thu occur 5x, others 4x).
   * AK1511 / AK1510 (Taipei <-> Kota Kinabalu through-flight) appear under
     both TPE and BKI in the PDF; they are ONE movement at FUK, so they are
@@ -289,16 +294,18 @@ DOMESTIC = {
             ("MM6156", "12:55", "14:05", "", "12/1-13", False),
             ("MM156", "18:00", "19:10"),
             ("MM6158", "19:00", "20:10", "", "12/14-24", False),
-            ("MM160", "19:55", "21:05", "", "Wed/Fri/Sun", False),
-            ("MM162", "21:00", "22:10", "", "Mon/Tue/Thu/Sat", False),
+            # MM160 + MM162 alternate by weekday -> one daily slot (combined callsign)
+            ("MM160/MM162", "21:00", "22:10", "",
+             "MM162 Mon/Tue/Thu/Sat (18 days); MM160 Wed/Fri/Sun 19:55-21:05 (13 days)"),
         ],
         "ARR": [
             ("MM151", "07:30", "08:55"), ("MM153", "09:55", "11:20"),
             ("MM6155", "10:30", "11:55", "", "12/1-13", False),
             ("MM155", "14:50", "16:15"),
             ("MM6157", "16:55", "18:20", "", "12/14-24", False),
-            ("MM159", "17:50", "19:15", "", "Wed/Fri/Sun", False),
-            ("MM161", "18:50", "20:15", "", "Mon/Tue/Thu/Sat", False),
+            # MM159 + MM161 alternate by weekday -> one daily slot (combined callsign)
+            ("MM159/MM161", "18:50", "20:15", "",
+             "MM161 Mon/Tue/Thu/Sat (18 days); MM159 Wed/Fri/Sun 17:50-19:15 (13 days)"),
         ],
     },
     ("Izumo", "IZO"): {
@@ -435,12 +442,13 @@ DOMESTIC = {
             ("ANA1204", "10:50", "12:25"), ("MM284", "11:10", "13:00"),
             ("ANA1206", "11:50", "13:30"),
             ("JTA54", "13:15", "14:55", "", "12/1-24; 12/25-31 13:10-14:50"),
-            ("SKY502", "13:15", "14:55", "", "Fri", False),
             ("ANA1208", "14:20", "16:00"), ("MM288", "15:00", "16:50"),
             ("JTA58", "15:15", "16:55", "", "12/1-24; 12/25-31 15:10-16:50"),
-            ("SKY504", "15:15", "16:55", "", "Tue/Wed", False),
             ("ANA1210", "15:35", "17:15", "", "12/8-31; 12/1-7 15:50-17:30"),
-            ("SKY506", "15:45", "17:25", "", "Mon/Thu/Sat/Sun", False),
+            # SKY502 + SKY504 + SKY506 alternate by weekday -> one daily slot
+            ("SKY502/SKY504/SKY506", "15:45", "17:25", "",
+             "SKY506 Mon/Thu/Sat/Sun (17 days); SKY504 Tue/Wed 15:15-16:55 (10 days); "
+             "SKY502 Fri 13:15-14:55 (4 days)"),
             ("ANA1212", "17:15", "19:00"), ("ANA1214", "18:20", "20:00"),
             ("JTA60", "18:20", "20:00"), ("SKY508", "19:15", "20:55"),
             ("ANA1216", "19:30", "21:10"),

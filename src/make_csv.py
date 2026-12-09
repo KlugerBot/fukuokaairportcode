@@ -1,5 +1,5 @@
 """
-Generate ONE combined CSV for the Fukuoka June 2023 schedule.
+Generate ONE combined CSV for the Fukuoka December 2026 schedule.
 
 The file has two sections:
 
@@ -28,7 +28,7 @@ from flight_data import build_flights
 from aircraft_types import assign_type  # fleet-based wake-category classifier
 from paths import out                   # base-dir-aware output path
 
-OUT = out("fukuoka_schedule_june2023.csv")
+OUT = out("fukuoka_schedule_dec2026.csv")
 
 
 def flight_list_rows():
@@ -95,7 +95,7 @@ def main():
     with open(OUT, "w", newline="", encoding="utf-8-sig") as fh:
         w = csv.writer(fh)
 
-        w.writerow(["# SECTION 1: FLIGHT LIST (June 2023, non-cancelled). Cat: H=Heavy/widebody, M=Medium/narrowbody"])
+        w.writerow(["# SECTION 1: FLIGHT LIST (December 2026, non-cancelled). Cat: H=Heavy/widebody, M=Medium/narrowbody"])
         w.writerow([
             "Domestic", "Departure", "Time", "Cat", "Arrival", "Time", "Cat",
             "International", "Departure", "Time", "Cat", "Arrival", "Time", "Cat",
