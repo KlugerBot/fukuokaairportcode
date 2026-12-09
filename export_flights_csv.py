@@ -1,5 +1,5 @@
 """
-Export ALL Fukuoka June 2023 flights to a single flat CSV that the BlueSky
+Export ALL Fukuoka December 2026 flights to a single flat CSV that the BlueSky
 simulation reads. Run this ONCE to produce the data file.
 
 Output: <base dir>/fukuoka_flights.csv  with columns:
@@ -24,7 +24,7 @@ import sys
 _HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(_HERE, "src"))
 
-from flight_data import build_flights           # the transcribed June 2023 timetable
+from flight_data import build_flights           # the transcribed Dec 2026 timetable
 from aircraft_types import assign_type          # fleet-based wake classifier
 
 rows = []

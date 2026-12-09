@@ -89,7 +89,7 @@ BENCHMARK_HR = {"current": 35, "taxiway": 38, "two_runway": 40}   # official FUK
 # uplift and (LCC-led) Medium-share uplift, mirroring Changi's +5% medium.
 GROWTH = {
     # year: (extra movement fraction, medium-share uplift fraction)
-    "2023": (0.00, 0.00),   # present day (June 2023 schedule as-is)
+    "2023": (0.00, 0.00),   # present day (Dec 2026 schedule as-is; key kept as "2023")
     "2030": (0.08, 0.05),   # 17.8/16.4 ~ +8% movements, +5% medium share
     "2035": (0.11, 0.07),   # 18.2/16.4 ~ +11% movements, +7% medium share
 }
