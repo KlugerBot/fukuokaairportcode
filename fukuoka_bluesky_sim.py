@@ -442,38 +442,69 @@ def _point_on_final(lat, lon, dist_nm, brg):
                           math.cos(d) - math.sin(la)*math.sin(la2))
     return math.degrees(la2), math.degrees(lo2)
 
-def write_scn(flights, path):
-    """Write a native BlueSky .scn: one CRE per flight at its sequenced time.
+# --- BlueSky replay timing (.scn export only; does not affect the delay model) --
+ARR_SPAWN_NM = 15.0                                   # arrivals spawn this far out on final
+ARR_SPAWN_KT = 180                                    # initial arrival speed at spawn
+ARR_LEAD_S = 290                                      # measured in BlueSky 1.1.1: 15 NM spawn -> threshold (B738 & B789)
+DEP_CLEAR_S = 300                                     # departures are deleted 5 min after take-off
 
-    Follow-up commands (DEST/SPD/ALT) are scheduled a few seconds AFTER the CRE
-    so the aircraft already exists when they run -- otherwise BlueSky prints
-    harmless 'aircraft not found' warnings.
+
+def write_scn(flights, path):
+    """Write a native BlueSky .scn with a CRE and a DEL for every flight.
+
+    Timing (all from the sequenced runway time t = actual_sec):
+      ARR: CRE at t - ARR_LEAD_S, 15 NM out on final, so it reaches the
+           threshold at its sequenced landing time (BlueSky needs ~290 s for
+           the 15 NM); DEL at t, i.e. on touchdown (BlueSky does not land
+           aircraft at a lat/lon destination, so it would overfly otherwise).
+      DEP: CRE at the threshold at t (take-off); DEL at t + DEP_CLEAR_S,
+           once it has climbed out of the airport area.
+    Follow-up commands (DEST/SPD/ALT) run 2 s after the CRE so the aircraft
+    already exists. DEL removes the aircraft, so BlueSky's traffic count shows
+    the aircraft actually airborne/on the runway at any moment.
     """
     lines = ["# Fukuoka runway-capacity scenario (times JST)", "00:00:00.00>DT 1"]
-    for f in sorted(flights, key=lambda x: x["actual_sec"]):
-        t = _scn_time(f["actual_sec"])                           # creation time
-        t2 = _scn_time(f["actual_sec"] + 2)                      # +2 s: aircraft exists now
+    events = []                                                  # (seconds, order, command)
+    for f in flights:
+        acid = f["flight_no"]
+        t = f["actual_sec"]                                      # sequenced runway time
         tlat, tlon = THR.get(f["runway"], THR[RWY_EAST])
         typ = "B789" if f["wake"] == "H" else "B738"            # type by wake cat
         if f["movement"] == "ARR":
-            la, lo = _point_on_final(tlat, tlon, 15.0, RWY_HEADING)   # 15 NM final
-            lines += [f"{t}>CRE {f['flight_no']} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.0f} 5000 180",
-                      f"{t2}>DEST {f['flight_no']} {tlat:.5f} {tlon:.5f}"]
+            t0 = max(0, t - ARR_LEAD_S)                          # spawn time on final
+            la, lo = _point_on_final(tlat, tlon, ARR_SPAWN_NM, RWY_HEADING)
+            events += [(t0, 0, f"CRE {acid} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.0f} 5000 {ARR_SPAWN_KT}"),
+                       (t0 + 2, 1, f"DEST {acid} {tlat:.5f} {tlon:.5f}"),
+                       (t, 2, f"DEL {acid}")]                    # touchdown
         else:
-            lines += [f"{t}>CRE {f['flight_no']} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.0f} 0 0",
-                      f"{t2}>SPD {f['flight_no']} 250", f"{t2}>ALT {f['flight_no']} 10000"]
+            events += [(t, 0, f"CRE {acid} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.0f} 0 0"),
+                       (t + 2, 1, f"SPD {acid} 250"), (t + 2, 1, f"ALT {acid} 10000"),
+                       (t + DEP_CLEAR_S, 2, f"DEL {acid}")]      # clear of the airport area
+    for sec, _, cmd in sorted(events, key=lambda e: (e[0], e[1])):
+        lines.append(f"{_scn_time(sec)}>{cmd}")
     with open(path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return path
 
+_BS_READY = False                                     # BlueSky initialised in this process?
+
 def run_bluesky(scn_path, step_dt=5):
-    """Execute the .scn headlessly by injecting timed commands (VSCode/Colab-safe)."""
+    """Execute the .scn headlessly by injecting timed commands (VSCode/Colab-safe).
+
+    Commands are injected against BlueSky's OWN clock (sim.simt), so the replay
+    stays in sync whatever step size is used. DT lines in the .scn (meant for
+    the GUI) are skipped here so they cannot change the headless step size.
+    """
     import re
     import io
     import contextlib
     import bluesky as bs
-    bs.init(mode="sim", detached=True)                          # headless, no GUI
+    global _BS_READY
+    if not _BS_READY:                                          # init BlueSky ONCE per process
+        bs.init(mode="sim", detached=True)                      # headless, no GUI
+        _BS_READY = True
     from bluesky import stack, sim, traf
+    sim.reset()                                                # clock -> 0, no aircraft (needed for --all)
     stack.stack("OP"); stack.stack(f"DT {step_dt}")
     pat = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?>(.*)$")
     cmds = []
@@ -481,16 +512,25 @@ def run_bluesky(scn_path, step_dt=5):
         m = pat.match(line.strip())
         if m:
             h, mn, s, c = m.groups()
+            if c.split()[0].upper() == "DT":                    # GUI-only setting
+                continue
             cmds.append((int(h)*3600 + int(mn)*60 + int(s), c))
-    cmds.sort()
-    i = 0; peak = 0; t = 0; end = cmds[-1][0] + 300
+    cmds.sort(key=lambda x: x[0])                               # stable: keeps CRE before DEST/DEL
+    i = 0; peak = 0; end = cmds[-1][0] + 300
+    max_steps = int(end / step_dt) * 2 + 1000                  # safety stop if the clock stalls
     # Swallow BlueSky's internal command-timing warnings so the console stays clean.
     with contextlib.redirect_stderr(io.StringIO()):
-        while t <= end:
-            while i < len(cmds) and cmds[i][0] <= t:
+        for _ in range(max_steps):
+            if sim.simt > end:
+                break
+            while i < len(cmds) and cmds[i][0] <= sim.simt:
                 stack.stack(cmds[i][1]); i += 1
-            sim.step(); peak = max(peak, traf.ntraf); t += step_dt
-    print(f"[BlueSky] injected {len(cmds)} commands; peak concurrent aircraft {peak}")
+            sim.step(); peak = max(peak, traf.ntraf)
+    if sim.simt <= end:
+        print(f"[BlueSky] WARNING: sim clock stopped at {_scn_time(sim.simt)} "
+              f"(expected {_scn_time(end)}); replay incomplete")
+    print(f"[BlueSky] injected {len(cmds)} commands; peak concurrent aircraft {peak}; "
+          f"remaining at end {traf.ntraf}")
 
 # ============================================================================
 # 9. OPTIONAL: write per-flight results back to CSV

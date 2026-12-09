@@ -46,6 +46,42 @@ Outputs land in `Airport Project` (results/comparison CSVs, `.scn` files) and
 
 ---
 
+## BlueSky scenario files (.scn)
+
+Every simulation run writes one native BlueSky `.scn` per scenario and year to
+`Airport Project` (`<scenario>.scn` for 2026, `<scenario>_<year>.scn` for
+2030/2035). Each flight gets a `CRE` and a `DEL`:
+
+- arrivals spawn 15 NM out on final 290 s before their sequenced landing time
+  and are deleted on touchdown;
+- departures spawn at the threshold at their take-off time and are deleted
+  5 minutes later (about 19 NM out, 6,400 ft).
+
+So BlueSky's traffic count shows only aircraft actually in the air near FUK.
+
+**Headless** (no GUI):
+
+```powershell
+python fukuoka_bluesky_sim.py --scenario S2_DEPENDENT_STAGGERED --bluesky
+python fukuoka_bluesky_sim.py --all --all-years --bluesky
+```
+
+Each run prints e.g. `[BlueSky] injected 1680 commands; peak concurrent aircraft 7; remaining at end 0`.
+
+**GUI** (watch it fly):
+
+```powershell
+python -m pip install "bluesky-simulator[full]==1.1.1"
+New-Item -ItemType Directory -Force ..\bluesky\scenario | Out-Null
+Copy-Item ..\S2_DEPENDENT_STAGGERED.scn ..\bluesky\scenario\ -Force
+bluesky --workdir ..\bluesky
+```
+
+Then in the BlueSky console: `IC S2_DEPENDENT_STAGGERED`, `PAN RJFF`,
+`FF 25200` (skip to 07:00), and optionally `DTMULT 10` to speed up.
+
+---
+
 ## Quick start — you only need TWO files
 
 To run the simulation on your own laptop, you need just:
