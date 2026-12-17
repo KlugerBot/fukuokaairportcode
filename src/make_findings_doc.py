@@ -357,6 +357,65 @@ if HAS_STUDY:
     figure("fig10_curfew_risk.png", "Figure 11. 22:00 curfew risk.")
 
 # ---------------------------------------------------------------------------
+# 6c. TIER 3: FUEL / CO2 AND CLOSED-LOOP BLUESKY VERIFICATION
+# ---------------------------------------------------------------------------
+HAS_CO2 = "co2_total_t" in D[P][S0] and D[P][S0]["co2_total_t"] != ""
+if HAS_CO2:
+    def co2(c, s, k="co2_total_t"): return float(D[c][s][k])
+    h1("6c. Fuel Burn and CO2 from Delay")
+    para("Fuel flow per type from OpenAP (Sun et al., 2020): airborne holding in level "
+         f"flight at {SIM.HOLD_ALT_FT} ft and {SIM.HOLD_CAS_KT} kt CAS at "
+         f"{SIM.LANDING_MASS_FRAC:.0%} of MTOW; ground delay at {SIM.IDLE_THRUST_FRAC:.0%} "
+         "thrust (ICAO LTO idle/taxi). Ground delay is counted with engines running, so "
+         "ground CO2 is an upper bound; delay absorbed at the gate burns no fuel. CO2 = "
+         f"{SIM.CO2_PER_KG_FUEL} kg per kg fuel. OpenAP has no turboprop model, so the "
+         "ATR 42 uses the E145 as a proxy (overstates its fuel).")
+    table(["Scenario"] + [f"{CASE_NAME[c]} air / ground t CO2" for c in CASES],
+          [[label(s)] + [f"{co2(c, s, 'co2_air_t'):.1f} / {co2(c, s, 'co2_ground_t'):.1f}"
+                         for c in CASES] for s in ORDER])
+    best_c = min(ORDER[1:], key=lambda s: co2(HIGH, s))
+    para(f"Per day, deterministic, legacy wake, FCFS. In the FY2035 high case the current "
+         f"AIP (S1) produces {co2(HIGH, S1):.0f} t CO2 from delay and the single runway "
+         f"(S0) {co2(HIGH, S0):.0f} t; the lowest is {NAME[best_c]} at {co2(HIGH, best_c):.0f} t. "
+         "Most of the CO2 comes from departures queuing on the ground, because "
+         "arrival priority moves the delay to departures.")
+    figure("fig11_delay_co2.png", "Figure 12. CO2 from airborne holding and ground delay.")
+
+VER_PATH = os.path.join(BASE, "bluesky_verification.csv")
+if os.path.isfile(VER_PATH):
+    VER = list(csv.DictReader(open(VER_PATH, encoding="utf-8")))
+    h1("6d. Closed-Loop BlueSky Verification")
+    para("Every optimised schedule (7-group wake + CPS, all scenarios and demand cases) "
+         f"was flown in BlueSky. Arrivals spawn {SIM.ARR_SPAWN_NM:.0f} NM out on final at "
+         "the time that makes them cross the threshold at their sequenced time; the "
+         "spawn-to-threshold time is measured per type in BlueSky first. BlueSky's "
+         "conflict detection ran with resolution off and a protected zone of "
+         f"{SIM.DIAGONAL_NM - SIM.BS_ZONE_MARGIN_NM:.2f} NM, and the distance of every "
+         "arrival pair was checked against its applicable minimum at every second.")
+    table(["Case", "Scenario", "Arrivals flown", "LoS pairs", "Min same-rwy (NM)",
+           "Min cross-rwy (NM)", "Infringements", "Threshold time error max (s)"],
+          [[r["case"], NAME[r["scenario"]], f"{r['bs_arrivals_flown']}/{r['bs_arrivals']}",
+            r["bs_los_pairs_arr"], r["bs_min_same_nm"],
+            ("–" if r["bs_min_cross_nm"] in ("", "nan") else r["bs_min_cross_nm"]),
+            r["bs_infringements"], r["bs_thr_time_max_s"]] for r in VER])
+    tot_los = sum(int(r["bs_los_pairs_arr"]) for r in VER)
+    tot_inf = sum(int(r["bs_infringements"]) for r in VER)
+    para(f"Result: {tot_los} losses of separation and {tot_inf} infringements across "
+         f"{len(VER)} runs. The first version of this check found two infringements "
+         "(cross-runway pairs at 1.25 NM where a faster aircraft led a slower one): the "
+         "threshold-only spacing formula ignored that such pairs are closest where the "
+         "follower joins the final approach. The spacing model now uses the opening-case "
+         f"formula over a {SIM.COMMON_PATH_NM:.0f} NM common approach, and all results in "
+         "this document use it.")
+    clamp = sorted({x for r in VER for x in r.get("bs_speed_clamped", "").split(",") if x})
+    if clamp:
+        para("Limitation: BlueSky's performance model will not fly some types as slowly as "
+             "their Vat (" + ", ".join(clamp) + "). Their timing is still exact because the "
+             "spawn time is measured in BlueSky, but their in-flight spacing in BlueSky is "
+             "slightly larger than in the runway model.", i=True)
+    figure("fig12_bluesky_verification.png", "Figure 13. Closed-loop BlueSky verification.")
+
+# ---------------------------------------------------------------------------
 # 7. KEY FINDINGS
 # ---------------------------------------------------------------------------
 h1("7. Key Findings")
@@ -404,6 +463,9 @@ table(["Parameter", "Value", "Basis"],
        ["Readiness jitter sd (arr / dep)", f"{SIM.ARR_READY_SD_S:.0f} s / {SIM.DEP_READY_SD_S:.0f} s", "Assumption"],
        ["Go-around limit", f"{SIM.GA_LIMIT:.1%} of arrivals", "Japan criterion (Sekine et al., 2021)"],
        ["CPS max shift", f"k = {SIM.CPS_K}", "Balakrishnan & Chandran (2010)"],
+       ["Common final approach (opening case)", f"{SIM.COMMON_PATH_NM:.0f} NM", "Assumption (Blumstein, 1959 model)"],
+       ["Holding level / speed / mass", f"{SIM.HOLD_ALT_FT} ft / {SIM.HOLD_CAS_KT} kt / {SIM.LANDING_MASS_FRAC:.0%} MTOW", "Assumption"],
+       ["Ground fuel", f"{SIM.IDLE_THRUST_FRAC:.0%} thrust, engines on (upper bound)", "ICAO LTO idle; OpenAP"],
        ["Demand", "175k / 223k / 240k per year", "Fukuoka committee, 2025"]])
 
 # ---------------------------------------------------------------------------
@@ -429,6 +491,14 @@ for ref in [
     "WP/25 (2022), Enhanced Wake Turbulence Separation in Japan.",
     "Balakrishnan, H. & Chandran, B. G. (2010). Algorithms for Scheduling Runway "
     "Operations Under Constrained Position Shifting. Operations Research, 58(6), 1650–1665.",
+    "Sun, J., Hoekstra, J. M. & Ellerbroek, J. (2020). OpenAP: An Open-Source Aircraft "
+    "Performance Model for Air Transportation Studies and Simulations. Aerospace, 7(8), "
+    "104. doi:10.3390/aerospace7080104",
+    "Hoekstra, J. M. & Ellerbroek, J. (2016). BlueSky ATC Simulator Project: an Open Data "
+    "and Open Source Approach. 7th International Conference on Research in Air "
+    "Transportation (ICRAT).",
+    "Blumstein, A. (1959). The Landing Capacity of a Runway. Operations Research, 7(6), "
+    "752–763 (opening/closing-case inter-arrival times).",
     "福岡空港機能向上等検討委員会 (2025-11-11), material as presented to the Fukuoka City "
     "Council special committee, 2026-01-28 (FY2035 demand 22.3 / 24.0 万回).",
     "MLIT, 福岡空港の機能向上に係る技術的検討委員会 (2026), mlit.go.jp/koku/koku_tk5_000201.html.",

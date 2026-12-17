@@ -413,6 +413,22 @@ bullet("Sequencing: first-come-first-served is compared with constrained positio
        "re-timed by the same runway engine, so all close-parallel constraints "
        "still hold, and FCFS is kept whenever it is better.")
 
+h2("6.8 Sustainability KPIs and closed-loop BlueSky verification")
+bullet("Fuel and CO2: OpenAP (Sun et al., 2020) fuel flow per type for airborne "
+       "holding (level flight at 8,000 ft, 210 kt CAS, 75% of MTOW) and for ground "
+       "delay at 7% thrust (ICAO LTO idle/taxi). Ground delay is counted with "
+       "engines running, an upper bound. CO2 = 3.16 kg per kg of fuel.")
+bullet("BlueSky replay: arrivals spawn 6 NM out on final at the time that makes "
+       "them cross the threshold at their sequenced time (the flight time is "
+       "measured per type in BlueSky), and are deleted at touch-down; departures "
+       "are deleted 5 minutes after take-off.")
+bullet("Verification: BlueSky conflict detection (ASAS on, resolution off, "
+       "1.45 NM protected zone) plus a per-second check of every arrival pair "
+       "against its applicable minimum. The check found that the threshold-only "
+       "spacing formula let fast-leader/slow-follower pairs come too close further "
+       "out, so the model now uses the opening-case formula (Blumstein, 1959) "
+       "over a 6 NM common approach.")
+
 # ===========================================================================
 # 7. REFERENCES
 # ===========================================================================
@@ -484,6 +500,13 @@ numbered("JCAB (2023). eWTS Implementation in Japan. APAC eWTS Webinar; ICAO "
 numbered("Balakrishnan, H. & Chandran, B. G. (2010). Algorithms for Scheduling "
          "Runway Operations Under Constrained Position Shifting. Operations "
          "Research, 58(6), 1650–1665.")
+numbered("Sun, J., Hoekstra, J. M. & Ellerbroek, J. (2020). OpenAP: An Open-Source "
+         "Aircraft Performance Model for Air Transportation Studies and "
+         "Simulations. Aerospace, 7(8), 104. doi:10.3390/aerospace7080104")
+numbered("Hoekstra, J. M. & Ellerbroek, J. (2016). BlueSky ATC Simulator Project: "
+         "an Open Data and Open Source Approach. 7th ICRAT.")
+numbered("Blumstein, A. (1959). The Landing Capacity of a Runway. Operations "
+         "Research, 7(6), 752–763.")
 numbered("Fukuoka Airport PI Report, Steps 1–2 "
          "(福岡空港の総合的な調査 パブリック・インボルブメント) — "
          "representative 32/hr runway processing capacity and peak-hour "

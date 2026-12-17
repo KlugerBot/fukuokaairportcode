@@ -34,6 +34,7 @@ Copy-Item fukuoka_flights.csv ..\fukuoka_flights.csv -Force
 
 # 4. Simulation, then charts and documents (in this order)
 python fukuoka_bluesky_sim.py --study --all-cases --mc 100
+python fukuoka_bluesky_sim.py --verify-optimized
 python make_charts.py
 python src\make_findings_doc.py
 python src\make_presentation_doc.py
@@ -86,6 +87,20 @@ python fukuoka_bluesky_sim.py --seq cps --cps-k 2            # constrained posit
 python fukuoka_bluesky_sim.py --mc 100                       # + 100 Monte Carlo replications
 python fukuoka_bluesky_sim.py --study --all-cases --mc 100   # full matrix (about 10 min) -> comparison_study_<case>.csv
 ```
+
+### Fuel, CO2 and BlueSky verification
+
+```bash
+pip install openap                                           # fuel/CO2 columns (skipped if missing)
+python fukuoka_bluesky_sim.py --scenario S2_DEPENDENT_STAGGERED --case FY2035_HIGH --wake wtg --seq cps --bluesky
+python fukuoka_bluesky_sim.py --verify-optimized             # every eWTS+CPS schedule in BlueSky -> bluesky_verification.csv (~15 min)
+```
+
+`--bluesky` now runs a closed-loop check: arrivals spawn 6 NM out on final
+so they cross the threshold at their sequenced time (flight time measured per
+type in BlueSky), BlueSky conflict detection runs with resolution off, and
+every arrival pair is checked against its minimum each second. It prints e.g.
+`LoS arrival pairs 0 ... infringements 0; threshold-time error mean 0.3 s`.
 
 The study matrix is every scenario × {legacy, wtg} × {fcfs, cps} × demand
 case. Monte Carlo adds mean and P95 delay, ROT-limited go-around probability

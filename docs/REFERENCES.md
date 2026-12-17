@@ -233,3 +233,23 @@ runway capacity of Changi Airport." *The Aeronautical Journal*, 122(1253),
   program over positions with a maximum shift k (default 2).
 - **Japan go-around criterion** (simultaneous runway occupancy < 0.5% of
   arrivals) and IAT sigma: Sekine et al. (2021), sections 2.2–2.3.
+
+## 8. Tier 3 sources: fuel/CO2 and BlueSky verification
+
+- **OpenAP**: Sun, J., Hoekstra, J. M. & Ellerbroek, J. (2020), *Aerospace*
+  7(8), 104, doi:10.3390/aerospace7080104. `FuelFlow.enroute()` for holding,
+  `FuelFlow.at_thrust()` at 7% rated thrust for ground delay (ICAO Annex 16
+  Vol II LTO idle/taxi setting), `Emission.co2()` = 3.16 kg CO2 per kg fuel.
+  Type substitutions: B763 and E170 use OpenAP drag synonyms; CRJ7 -> CRJ9;
+  ATR 42 (AT45/AT46) -> E145 because OpenAP has no turboprop model.
+- **BlueSky**: Hoekstra, J. M. & Ellerbroek, J. (2016), "BlueSky ATC Simulator
+  Project: an Open Data and Open Source Approach", 7th ICRAT. Version 1.1.1.
+  Conflict detection: `ASAS ON`, `RESO OFF`, `ZONER 1.45`, `ZONEDH 1000`;
+  losses of separation read from `traf.cd.lospairs_all`.
+- **Opening-case spacing**: Blumstein, A. (1959), "The Landing Capacity of a
+  Runway", *Operations Research* 7(6), 752–763. When the leader is faster, the
+  pair is closest where the follower joins the common approach, so the
+  threshold gap is s/v_lead + γ(1/v_follow − 1/v_lead). Common approach
+  γ = 6 NM is a modelling assumption.
+- Holding level/speed/mass (8,000 ft, 210 kt CAS, 75% MTOW) and engines-on
+  ground delay are modelling assumptions.

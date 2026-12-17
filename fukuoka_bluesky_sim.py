@@ -14,8 +14,20 @@ HOW TO RUN (VSCode):
         python fukuoka_bluesky_sim.py --all           # every scenario, present demand
         python fukuoka_bluesky_sim.py --all --all-cases           # + FY2035 Mid/High
         python fukuoka_bluesky_sim.py --saturation    # max hourly throughput per scenario
-        python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
         python fukuoka_bluesky_sim.py --save          # also write results CSV
+        python fukuoka_bluesky_sim.py --wake wtg      # ICAO 7-group wake (JCAB eWTS)
+        python fukuoka_bluesky_sim.py --seq cps       # constrained position shifting
+        python fukuoka_bluesky_sim.py --mc 100        # + Monte Carlo replications
+        python fukuoka_bluesky_sim.py --study --all-cases --mc 100   # full matrix
+        python fukuoka_bluesky_sim.py --bluesky       # closed-loop BlueSky check
+        python fukuoka_bluesky_sim.py --verify-optimized             # all eWTS+CPS runs
+
+TIER 2 adds the ICAO 7-group wake matrix, Monte Carlo (ROT, readiness and
+delivery error) with P95 delay, ROT-limited go-around probability and curfew
+risk, and CPS arrival sequencing (Balakrishnan & Chandran 2010).
+TIER 3 adds OpenAP fuel/CO2 from delay and a closed-loop BlueSky check
+(arrivals timed to cross the threshold on schedule, ASAS loss-of-separation
+count, per-pair distance check).
 
 WHAT THE MODEL DOES (Tier 1)
   1. Runway time vs runway occupancy are tracked SEPARATELY. Each movement has
@@ -34,12 +46,13 @@ WHAT THE MODEL DOES (Tier 1)
         DEP-DEP  wake minimum behind a Heavy (single-runway rule), otherwise a
                  60 s reference interval (ICAO WTG guidance uses 60 s where no
                  minimum is defined).
-        ARR-DEP  a departure on the other runway may roll once the arrival has
-                 touched down; behind a landing Heavy the departure wake time
-                 applies (lateral wake drift across 210 m).
+        ARR-DEP  no simultaneous landing and take-off at FUK (MLIT/Fukuoka
+                 committee material): a departure on the other runway rolls
+                 only after the arrival has vacated; behind a landing Heavy
+                 the departure wake time applies (wake drift across 210 m).
         DEP-ARR  the arrival on the other runway must still be >= 2 NM out
-                 when the departure starts its roll (no simultaneous landing
-                 and take-off at FUK; see MLIT/Fukuoka committee material).
+                 when the departure starts its roll, and the departure must
+                 be airborne before the arrival crosses the threshold.
   3. Active-runway crossings. The domestic apron is EAST of 16L and the
      international apron is WEST of 16R. A domestic flight using 16R, or an
      international flight using 16L, must cross the other runway. Each
@@ -203,6 +216,9 @@ CROSS_DEP_BASE_S = 60                                 # CSPR dep-dep, no wake mi
 ARR_BUFFER_S = 18.0                                   # controller spacing buffer on final =
                                                       #   IAT sigma "no metering" (Sekine et al.
                                                       #   2021, Table 3, after FAA)
+COMMON_PATH_NM = 6.0                                  # common final approach flown at Vat (speed
+                                                      #   control ends near the final approach fix;
+                                                      #   assumption, typical 5-8 NM)
 DIAGONAL_NM = 1.5                                     # dependent staggered diagonal, CSPR
                                                       #   < 2,500 ft (FAA JO 7110.308D / AIM 5-4-14)
 ARR_AFTER_DEP_NM = 2.0                                # next arrival must be >= 2 NM out when a
@@ -299,6 +315,70 @@ def draw_deterministic(flights):
         f["rot"] = f["rot_mean"]
         f["ready_sec"] = f["sched_sec"]
         f["delivery_err"] = 0.0
+
+# ============================================================================
+# 4c. FUEL BURN AND CO2  (Tier 3; OpenAP, Sun et al. 2020)
+# ============================================================================
+# Airborne holding: OpenAP FuelFlow.enroute() in level flight at HOLD_ALT_FT
+# and HOLD_CAS_KT at LANDING_MASS_FRAC x MTOW. Ground delay: idle/taxi thrust
+# (7% of rated thrust, ICAO Annex 16 Vol II LTO cycle) via FuelFlow.at_thrust().
+# CO2 = 3.16 kg per kg of fuel (OpenAP Emission).
+OPENAP_TYPE = {                                       # OpenAP model used per type
+    "B738": "B738", "A320": "A320", "B789": "B789", "A333": "A333",
+    "B763": "B763",                                   # OpenAP drag synonym: B752
+    "E170": "E170",                                   # drag synonym: E75L
+    "CRJ7": "CRJ9",                                   # nearest CRJ in OpenAP
+    "AT45": "E145", "AT46": "E145",                   # no turboprop in OpenAP: E145 proxy
+}                                                     #   (overstates ATR fuel; flagged)
+HOLD_ALT_FT = 8000                                    # holding level (assumption)
+HOLD_CAS_KT = 210                                     # holding speed (ICAO max below FL140 is 230 kt)
+LANDING_MASS_FRAC = 0.75                              # mass while holding, share of MTOW (assumption)
+IDLE_THRUST_FRAC = 0.07                               # ICAO LTO idle/taxi thrust setting
+GROUND_ENGINES_ON_FRAC = 1.0                          # share of departure delay spent with engines
+                                                      #   running (1.0 = upper bound; gate holds burn 0)
+CO2_PER_KG_FUEL = 3.16                                # kg CO2 per kg jet fuel
+_FUEL_CACHE = {}
+
+
+def fuel_rates(icao):
+    """(holding kg/s, ground idle kg/s) for a type; None if OpenAP is missing."""
+    if icao in _FUEL_CACHE:
+        return _FUEL_CACHE[icao]
+    try:
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            from openap import FuelFlow, prop, aero
+            ac = OPENAP_TYPE.get(icao, "B738")
+            ff = FuelFlow(ac, use_synonym=True)
+            a = prop.aircraft(ac, use_synonym=True)
+            eng = prop.engine(a["engine"]["default"])
+            tas = aero.cas2tas(HOLD_CAS_KT * aero.kts, HOLD_ALT_FT * aero.ft) / aero.kts
+            hold = float(ff.enroute(mass=LANDING_MASS_FRAC * a["mtow"], tas=tas, alt=HOLD_ALT_FT))
+            idle = float(ff.at_thrust(IDLE_THRUST_FRAC * eng["max_thrust"] * a["engine"]["number"]))
+            _FUEL_CACHE[icao] = (hold, idle)
+    except ImportError:
+        _FUEL_CACHE[icao] = None
+    return _FUEL_CACHE[icao]
+
+
+def fuel_metrics(flights):
+    """Fuel (kg) and CO2 (t) from airborne holding and ground delay, one day."""
+    air = ground = 0.0
+    for f in flights:
+        r = fuel_rates(f["icao_type"])
+        if r is None:
+            return {}
+        hold, idle = r
+        if f["movement"] == "ARR":
+            air += max(0.0, f["delay_s"]) * hold              # holding before the threshold
+            ground += f["ground_extra_s"] * idle              # crossing wait + extra taxi
+        else:
+            ground += max(0.0, f["delay_s"]) * idle * GROUND_ENGINES_ON_FRAC
+    return {"fuel_air_kg": air, "fuel_ground_kg": ground,
+            "co2_air_t": air * CO2_PER_KG_FUEL / 1000.0,
+            "co2_ground_t": ground * CO2_PER_KG_FUEL / 1000.0,
+            "co2_total_t": (air + ground) * CO2_PER_KG_FUEL / 1000.0}
 
 # ============================================================================
 # 5. DEMAND CASES  (Tier 1 item 5, "Gap 1")
@@ -445,6 +525,24 @@ def _nm_to_s(nm, f):
     return nm / f["vat_kt"] * 3600.0
 
 
+def _arr_pair_s(sep_nm, lead, follow):
+    """
+    Threshold time gap that keeps `sep_nm` between two arrivals over the whole
+    common final approach (length COMMON_PATH_NM, each at constant Vat).
+    Closing case (leader slower): the minimum distance is at the threshold,
+        T = s / v_follow.
+    Opening case (leader faster): the minimum is where the follower joins the
+    common path, T = s / v_lead + gamma * (1/v_follow - 1/v_lead)
+    (Blumstein's runway-capacity model). Found necessary by the closed-loop
+    BlueSky check: the threshold-only formula let opening pairs come closer
+    than the minimum further out on final.
+    """
+    vl, vf = lead["vat_kt"], follow["vat_kt"]
+    if vl <= vf:
+        return sep_nm / vf * 3600.0
+    return (sep_nm / vl + COMMON_PATH_NM * (1.0 / vf - 1.0 / vl)) * 3600.0
+
+
 def gap_s(lead, follow, same_rwy):
     """
     Minimum time (s) by which `follow` must come after `lead`.
@@ -455,7 +553,7 @@ def gap_s(lead, follow, same_rwy):
     lf, ff = lead["f"], follow["f"]
     if same_rwy:
         if lk == "ARR" and fk == "ARR":
-            sep = _nm_to_s(_arr_sep_nm(lf, ff), ff) + ARR_BUFFER_S
+            sep = _arr_pair_s(_arr_sep_nm(lf, ff), lf, ff) + ARR_BUFFER_S
             return max(sep, lf["rot_mean"])            # planned with the expected ROT
         if lk == "ARR" and fk in ("DEP", "XING"):
             return lf["rot"]                           # runway vacated
@@ -472,9 +570,9 @@ def gap_s(lead, follow, same_rwy):
     if lk == "XING" or fk == "XING":
         return 0.0                                     # a crossing only blocks its own runway
     if lk == "ARR" and fk == "ARR":
-        sep = _nm_to_s(DIAGONAL_NM, ff) + ARR_BUFFER_S
+        sep = _arr_pair_s(DIAGONAL_NM, lf, ff) + ARR_BUFFER_S
         if _is_wake_generator(lf):                     # CSPR = one runway for wake
-            sep = max(sep, _nm_to_s(_arr_sep_nm(lf, ff), ff) + ARR_BUFFER_S)
+            sep = max(sep, _arr_pair_s(_arr_sep_nm(lf, ff), lf, ff) + ARR_BUFFER_S)
         return sep
     if lk == "ARR" and fk == "DEP":
         # strict: wait until the arrival has vacated, as on one runway;
@@ -833,6 +931,7 @@ def collect_metrics(flights, rs, scenario, case):
         "curfew_dep": sum(1 for f in late if f["movement"] == "DEP"),
         "last_movement": max(f["actual_sec"] for f in flights),
         "wake_scheme": WAKE_SCHEME,
+        **fuel_metrics(flights),
     }
 
 
@@ -853,6 +952,7 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
     dep_all, arr_all, avg_dep, avg_arr = [], [], [], []
     ga = pairs = 0
     late, late_arr, late_rwy = [], [], []
+    co2_air, co2_ground = [], []
     for r in range(reps):
         draw_stochastic(flights, random.Random(MC_SEED + r))
         rs = sequence(flights, scenario, seq)
@@ -866,7 +966,10 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
         # runway-induced: ready before 22:00 but served after it (excludes flights
         # whose own lateness alone already put them past the curfew)
         late_rwy.append(sum(1 for f in lt if f["ready_sec"] <= OP_END_S))
-    mean = lambda xs: sum(xs) / len(xs)
+        fm = fuel_metrics(flights)
+        if fm:
+            co2_air.append(fm["co2_air_t"]); co2_ground.append(fm["co2_ground_t"])
+    mean = lambda xs: sum(xs) / len(xs) if xs else float("nan")
     return {
         "mc_reps": reps,
         "mc_avg_dep": mean(avg_dep), "mc_avg_arr": mean(avg_arr),
@@ -875,6 +978,7 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
         "curfew_mean": mean(late), "curfew_prob": sum(1 for x in late if x) / reps,
         "divert_mean": mean(late_arr), "divert_prob": sum(1 for x in late_arr if x) / reps,
         "curfew_rwy_mean": mean(late_rwy), "curfew_rwy_prob": sum(1 for x in late_rwy if x) / reps,
+        "mc_co2_air_t": mean(co2_air), "mc_co2_ground_t": mean(co2_ground),
     }
 
 
@@ -908,6 +1012,9 @@ def report(m, flights):
     print(f"Avg / P95 / max dep delay   : {mins(m['avg_dep'])} / {mins(m['p95_dep'])} / {mins(m['max_dep'])}")
     print(f"Avg / P95 / max arr holding : {mins(m['avg_arr'])} / {mins(m['p95_arr'])} / {mins(m['max_arr'])}")
     print(f"Runway crossings    : {m['crossings']} (avg wait {m['avg_xing_wait']:.0f} s)")
+    if "co2_total_t" in m:
+        print(f"Delay fuel / CO2    : airborne holding {m['fuel_air_kg']:.0f} kg, ground "
+              f"{m['fuel_ground_kg']:.0f} kg -> {m['co2_total_t']:.1f} t CO2 per day (OpenAP)")
     print(f"Curfew breaches     : {m['curfew_total']} after 22:00 "
           f"(ARR {m['curfew_arr']}, DEP {m['curfew_dep']}); last movement {_scn_time(m['last_movement'])}")
     print(f"Peak DEMAND hour    : {m['peak_hr']:02d}:00 with {m['peak_cnt']} movements; "
@@ -960,49 +1067,219 @@ def _point_on_final(lat, lon, dist_nm, brg):
     return math.degrees(la2), math.degrees(lo2)
 
 
+# --- Closed-loop replay settings (Tier 3) -------------------------------------
+ARR_SPAWN_NM = COMMON_PATH_NM                         # arrivals spawn where the model's common
+                                                      #   final approach starts (6 NM)
+ARR_SPAWN_ALT_FT = 1900                               # ~3 deg glide path at 6 NM (318 ft/NM)
+DEP_CLEAR_S = 300                                     # departures deleted 5 min after take-off
+BS_ZONE_MARGIN_NM = 0.05                              # BlueSky protected zone = diagonal - margin
+BS_DT = 1.0                                           # BlueSky step for verification (s)
+_BS_READY = False                                     # BlueSky initialised in this process?
+BS_LEAD_S = {}                                        # measured spawn->threshold time per type
+BS_CAS_KT = {}                                        # CAS BlueSky actually flies per type
+
+
+def _isa_tas_kt(cas_kt, alt_ft):
+    """Low-speed CAS->TAS with the ISA density ratio (no BlueSky needed)."""
+    sigma = (1.0 - 6.8756e-6 * alt_ft) ** 4.2559
+    return cas_kt / math.sqrt(sigma)
+
+
+def arrival_lead_s(icao):
+    """Seconds from spawn (ARR_SPAWN_NM out) to the threshold. Uses the value
+    measured in BlueSky when available (its performance model may clamp the
+    speed of slow types), otherwise the ISA estimate at Vat."""
+    if icao in BS_LEAD_S:
+        return BS_LEAD_S[icao]
+    return ARR_SPAWN_NM / _isa_tas_kt(TYPE_INFO[icao][5], ARR_SPAWN_ALT_FT) * 3600.0
+
+
 def write_scn(flights, path):
-    """Write a native BlueSky .scn: one CRE per flight at its sequenced time.
-    Follow-up commands run 2 s after the CRE so the aircraft already exists."""
-    lines = ["# Fukuoka runway-capacity scenario (times JST)", "00:00:00.00>DT 1"]
-    for f in sorted(flights, key=lambda x: x["actual_sec"]):
-        t = _scn_time(f["actual_sec"])                 # creation time
-        t2 = _scn_time(f["actual_sec"] + 2)            # +2 s: aircraft exists now
+    """
+    Write a native BlueSky .scn with a CRE and a DEL for every flight.
+      ARR: CRE ARR_SPAWN_NM out on final at (runway time - flight time to the
+           threshold), so it crosses the threshold at its sequenced time;
+           DEL at the runway time (touch-down).
+      DEP: CRE at the threshold at the runway time; SPD/ALT 2 s later;
+           DEL DEP_CLEAR_S later, clear of the airport area.
+    """
+    lines = ["# Fukuoka runway-capacity scenario (times JST)",
+             "# arrivals cross the threshold at their sequenced time; see fukuoka_bluesky_sim.py",
+             "00:00:00.00>DT 1"]
+    events = []                                        # (seconds, order, command)
+    for f in flights:
+        acid, typ, t = f["flight_no"], f["icao_type"], f["actual_sec"]
         tlat, tlon = THR.get(f["runway"], THR[RWY_EAST])
-        typ = f["icao_type"]                           # real (inferred) ICAO type
         if f["movement"] == "ARR":
-            la, lo = _point_on_final(tlat, tlon, 15.0, RWY_HEADING)   # 15 NM final
-            lines += [f"{t}>CRE {f['flight_no']} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.0f} 5000 180",
-                      f"{t2}>DEST {f['flight_no']} {tlat:.5f} {tlon:.5f}"]
+            t0 = t - arrival_lead_s(typ)               # spawn so the threshold time matches
+            la, lo = _point_on_final(tlat, tlon, ARR_SPAWN_NM, RWY_HEADING)
+            events += [(t0, 0, f"CRE {acid} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.2f} "
+                               f"{ARR_SPAWN_ALT_FT} {TYPE_INFO[typ][5]}"),
+                       (t, 2, f"DEL {acid}")]          # touch-down
         else:
-            lines += [f"{t}>CRE {f['flight_no']} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.0f} 0 0",
-                      f"{t2}>SPD {f['flight_no']} 250", f"{t2}>ALT {f['flight_no']} 10000"]
+            events += [(t, 0, f"CRE {acid} {typ} {tlat:.5f} {tlon:.5f} {RWY_HEADING:.2f} 0 0"),
+                       (t + 2, 1, f"SPD {acid} 250"), (t + 2, 1, f"ALT {acid} 10000"),
+                       (t + DEP_CLEAR_S, 2, f"DEL {acid}")]
+    for sec, _, cmd in sorted(events, key=lambda e: (e[0], e[1])):
+        lines.append(f"{_scn_time(sec)}>{cmd}")
     with open(path, "w") as fh:
         fh.write("\n".join(lines) + "\n")
     return path
 
 
-def run_bluesky(scn_path, step_dt=5):
-    """Execute the .scn headlessly by injecting timed commands."""
-    import re, io, contextlib
+def _bs_init():
+    """Initialise BlueSky once per process (headless) and reset it."""
+    global _BS_READY
+    import io, contextlib
     import bluesky as bs
-    bs.init(mode="sim", detached=True)                 # headless, no GUI
+    if not _BS_READY:
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            bs.init(mode="sim", detached=True)
+        _BS_READY = True
+    from bluesky import sim, stack
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        sim.reset()                                    # clock -> 0, no aircraft
+        stack.stack("OP")                              # reset leaves BlueSky in HOLD
+        sim.step()
+
+
+def calibrate_bluesky_leads(types):
+    """Measure, in BlueSky itself, the spawn->threshold time of every type."""
+    import io, contextlib
+    _bs_init()
     from bluesky import stack, sim, traf
-    stack.stack("OP"); stack.stack(f"DT {step_dt}")
+    from bluesky.tools import geo
+    tlat, tlon = THR[RWY_EAST]
+    la, lo = _point_on_final(tlat, tlon, ARR_SPAWN_NM, RWY_HEADING)
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        stack.stack(f"DT {BS_DT}")
+        for i, typ in enumerate(types):
+            stack.stack(f"CRE CAL{i} {typ} {la:.5f} {lo:.5f} {RWY_HEADING:.2f} "
+                        f"{ARR_SPAWN_ALT_FT} {TYPE_INFO[typ][5]}")
+        sim.step()
+        t0 = sim.simt
+        best = {}
+        from bluesky.tools import aero
+        for _ in range(int(900 / BS_DT)):
+            sim.step()
+            for j, acid in enumerate(traf.id):
+                d = geo.kwikdist(traf.lat[j], traf.lon[j], tlat, tlon)
+                if acid not in best or d < best[acid][0]:
+                    best[acid] = (d, sim.simt - t0, float(traf.cas[j] / aero.kts))
+    for i, typ in enumerate(types):
+        BS_LEAD_S[typ] = best[f"CAL{i}"][1]
+        BS_CAS_KT[typ] = best[f"CAL{i}"][2]
+    return dict(BS_LEAD_S)
+
+
+def verify_bluesky(flights, scn_path):
+    """
+    Closed-loop check of a sequenced schedule in BlueSky (headless).
+      1. Arrival lead times are measured in BlueSky per type, and the .scn is
+         rewritten with them, so every arrival crosses the threshold at its
+         sequenced time.
+      2. BlueSky conflict detection runs (ASAS ON, RESO OFF) with a protected
+         zone just inside the 1.5 NM diagonal; every loss of separation
+         between two arrivals is counted.
+      3. Every step, the distance between each pair of airborne arrivals is
+         compared with the minimum that applies to that pair (in-trail wake/MRS
+         on the same runway; diagonal, or wake behind a Heavy, across runways).
+    Returns a dict of verification metrics.
+    """
+    import re, io, contextlib
+    types = sorted({f["icao_type"] for f in flights if f["movement"] == "ARR"})
+    calibrate_bluesky_leads(types)
+    write_scn(flights, scn_path)                       # rewrite with measured leads
+    _bs_init()
+    from bluesky import stack, sim, traf
+    from bluesky.tools import geo
+    by_id = {f["flight_no"]: f for f in flights}
+    order = {f["flight_no"]: i for i, f in enumerate(sorted(
+        (f for f in flights if f["movement"] == "ARR"), key=lambda f: f["actual_sec"]))}
     pat = re.compile(r"^(\d{2}):(\d{2}):(\d{2})(?:\.\d+)?>(.*)$")
     cmds = []
     for line in open(scn_path):
         m = pat.match(line.strip())
-        if m:
+        if m and m.group(4).split()[0].upper() != "DT":
             h, mn, s, c = m.groups()
             cmds.append((int(h) * 3600 + int(mn) * 60 + int(s), c))
     cmds.sort(key=lambda x: x[0])
-    i = 0; peak = 0; t = 0; end = cmds[-1][0] + 300
-    with contextlib.redirect_stderr(io.StringIO()):
-        while t <= end:
-            while i < len(cmds) and cmds[i][0] <= t:
+    zone = DIAGONAL_NM - BS_ZONE_MARGIN_NM
+    start, end = cmds[0][0] - 5, cmds[-1][0] + 5
+    min_pair = {}                                      # (lead, follow) -> min distance NM
+    closest_thr = {}                                   # acid -> (dist NM, time)
+    peak = 0
+    i = 0
+    with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+        for c in (f"DT {BS_DT}", "ASAS ON", "RESO OFF", f"ZONER {zone:.2f}", "ZONEDH 1000"):
+            stack.stack(c)
+        sim.step()
+        offset = start - sim.simt                      # map BlueSky clock to JST seconds
+        for _ in range(int((end - start) / BS_DT) + 1000):
+            now = sim.simt + offset
+            if now > end:
+                break
+            while i < len(cmds) and cmds[i][0] <= now:
                 stack.stack(cmds[i][1]); i += 1
-            sim.step(); peak = max(peak, traf.ntraf); t += step_dt
-    print(f"[BlueSky] injected {len(cmds)} commands; peak concurrent aircraft {peak}")
+            sim.step()
+            peak = max(peak, traf.ntraf)
+            arr_idx = [j for j, a in enumerate(traf.id) if a in order]
+            for j in arr_idx:
+                a = traf.id[j]
+                tl = THR[by_id[a]["runway"]]
+                d = geo.kwikdist(traf.lat[j], traf.lon[j], tl[0], tl[1])
+                if a not in closest_thr or d < closest_thr[a][0]:
+                    closest_thr[a] = (d, sim.simt + offset)
+            for x in range(len(arr_idx)):
+                for y in range(x + 1, len(arr_idx)):
+                    ja, jb = arr_idx[x], arr_idx[y]
+                    a, b = traf.id[ja], traf.id[jb]
+                    if order[a] > order[b]:
+                        a, b = b, a
+                        ja, jb = jb, ja
+                    d = geo.kwikdist(traf.lat[ja], traf.lon[ja], traf.lat[jb], traf.lon[jb])
+                    if d < min_pair.get((a, b), 1e9):
+                        min_pair[(a, b)] = d
+        los = [tuple(p) for p in traf.cd.lospairs_all]
+    los_arr = [p for p in los if all(a in order for a in p)]
+    same, cross, infringe = [], [], []
+    for (a, b), d in min_pair.items():
+        fa, fb = by_id[a], by_id[b]
+        if fa["runway"] == fb["runway"]:
+            req = _arr_sep_nm(fa, fb); same.append(d)
+        else:
+            req = DIAGONAL_NM
+            if _is_wake_generator(fa):
+                req = max(req, _arr_sep_nm(fa, fb))
+            cross.append(d)
+        if d < req - BS_ZONE_MARGIN_NM:
+            infringe.append((a, b, round(d, 2), req))
+    terr = [abs(t - by_id[a]["actual_sec"]) for a, (_, t) in closest_thr.items()]
+    res = {
+        "bs_arrivals": len(order), "bs_arrivals_flown": len(closest_thr),
+        "bs_peak_aircraft": peak, "bs_remaining": traf.ntraf,
+        "bs_los_pairs_arr": len(los_arr), "bs_los_pairs_all": len(los),
+        "bs_min_same_nm": min(same) if same else float("nan"),
+        "bs_min_cross_nm": min(cross) if cross else float("nan"),
+        "bs_infringements": len(infringe),
+        "bs_thr_time_mae_s": sum(terr) / len(terr) if terr else float("nan"),
+        "bs_thr_time_max_s": max(terr) if terr else float("nan"),
+        "bs_zone_nm": zone,
+        "bs_speed_clamped": ",".join(f"{t}:{BS_CAS_KT[t]:.0f}kt" for t in types
+                                     if BS_CAS_KT.get(t, 0) > TYPE_INFO[t][5] + 2),
+    }
+    print(f"[BlueSky] arrivals {res['bs_arrivals_flown']}/{res['bs_arrivals']}, peak aircraft "
+          f"{peak}, remaining {traf.ntraf}; LoS arrival pairs {len(los_arr)} (zone {zone:.2f} NM); "
+          f"min same-runway {res['bs_min_same_nm']:.2f} NM, min cross-runway "
+          f"{res['bs_min_cross_nm']:.2f} NM; infringements {len(infringe)}; threshold-time "
+          f"error mean {res['bs_thr_time_mae_s']:.1f} s, max {res['bs_thr_time_max_s']:.1f} s")
+    if res["bs_speed_clamped"]:
+        print(f"  BlueSky flies these types faster than Vat (performance-model minimum speed): "
+              f"{res['bs_speed_clamped']}")
+    if infringe:
+        print("  first infringements:", infringe[:5])
+    return res
+
 
 # ============================================================================
 # 14. OUTPUT FILES
@@ -1042,8 +1319,19 @@ COMPARISON_FIELDS = [
     "mc_reps", "mc_avg_dep_delay_s", "mc_avg_arr_hold_s", "mc_p95_dep_delay_s",
     "mc_p95_arr_hold_s", "go_around_prob", "curfew_mean", "curfew_prob",
     "divert_mean", "divert_prob", "curfew_rwy_mean", "curfew_rwy_prob",
+    "fuel_air_kg", "fuel_ground_kg", "co2_air_t", "co2_ground_t", "co2_total_t",
+    "mc_co2_air_t", "mc_co2_ground_t",
+    "bs_arrivals", "bs_arrivals_flown", "bs_los_pairs_arr", "bs_min_same_nm",
+    "bs_min_cross_nm", "bs_infringements", "bs_thr_time_mae_s", "bs_thr_time_max_s",
     "requires_16R_equipped",
 ]
+_OPTIONAL_FMT = {                                      # optional columns -> format
+    "fuel_air_kg": "{:.0f}", "fuel_ground_kg": "{:.0f}", "co2_air_t": "{:.2f}",
+    "co2_ground_t": "{:.2f}", "co2_total_t": "{:.2f}", "mc_co2_air_t": "{:.2f}",
+    "mc_co2_ground_t": "{:.2f}", "bs_arrivals": "{}", "bs_arrivals_flown": "{}",
+    "bs_los_pairs_arr": "{}", "bs_min_same_nm": "{:.2f}", "bs_min_cross_nm": "{:.2f}",
+    "bs_infringements": "{}", "bs_thr_time_mae_s": "{:.1f}", "bs_thr_time_max_s": "{:.1f}",
+}
 
 
 def comparison_row(m):
@@ -1074,6 +1362,9 @@ def comparison_row(m):
             "curfew_rwy_mean": f"{m['curfew_rwy_mean']:.2f}",
             "curfew_rwy_prob": f"{m['curfew_rwy_prob']:.3f}",
         })
+    for k, fmt in _OPTIONAL_FMT.items():
+        if k in m:
+            row[k] = fmt.format(m[k])
     return row
 
 
@@ -1145,7 +1436,7 @@ def run_one(scenario, case="PRESENT", do_bluesky=False, do_save=False, quiet=Fal
     if not quiet:
         print(f"\nBlueSky scenario written: {scn}")
     if do_bluesky:
-        run_bluesky(scn)
+        m.update(verify_bluesky(flights, scn))         # closed-loop check (rewrites .scn)
     if do_save:
         save_results(flights, scenario, case, wake, seq)
     return m
@@ -1170,6 +1461,9 @@ def main():
                     help="Monte Carlo replications (0 = deterministic only)")
     ap.add_argument("--study", action="store_true",
                     help="full matrix: every scenario x {legacy, wtg} x {fcfs, cps}, with --mc")
+    ap.add_argument("--verify-optimized", action="store_true",
+                    help="closed-loop BlueSky check of every optimised schedule (eWTS + CPS), "
+                         "every scenario x case -> bluesky_verification.csv")
     ap.add_argument("--saturation", action="store_true",
                     help="print the maximum hourly throughput of every scenario")
     ap.add_argument("--rot-factor", type=float, default=1.0,
@@ -1189,6 +1483,26 @@ def main():
             tot, a, d = saturation_capacity(sc, base)
             print(f"  {sc:<30} {tot:>3}/hr  (ARR {a}, DEP {d})")
         print("Official slot values: 35/hr pre-2019, 38/hr 2019, 40/hr 2025, 45/hr MLIT target")
+        return
+    if args.verify_optimized:
+        fields = ["scenario", "case", "wake_scheme", "sequencing", "bs_arrivals",
+                  "bs_arrivals_flown", "bs_los_pairs_arr", "bs_zone_nm", "bs_min_same_nm",
+                  "bs_min_cross_nm", "bs_infringements", "bs_thr_time_mae_s",
+                  "bs_thr_time_max_s", "bs_peak_aircraft", "bs_remaining", "bs_speed_clamped"]
+        path = os.path.join(BASE_DIR, "bluesky_verification.csv")
+        with open(path, "w", newline="", encoding="utf-8") as fh:
+            w = csv.DictWriter(fh, fieldnames=fields)
+            w.writeheader()
+            for case in CASES:
+                for sc in POLICIES:
+                    m = run_one(sc, case, do_bluesky=True, quiet=True, base=base,
+                                wake="wtg", seq="cps")
+                    w.writerow({k: (round(m[k], 3) if isinstance(m.get(k), float) else m.get(k, ""))
+                                for k in fields if k not in ("wake_scheme", "sequencing")}
+                               | {"wake_scheme": "wtg", "sequencing": "cps"})
+                    fh.flush()
+                    print(f"  verified {case} {sc}")
+        print(f"BlueSky verification written: {path}")
         return
     if args.study:
         for case in cases:
