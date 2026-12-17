@@ -116,21 +116,87 @@ Kyushu Regional Development Bureau, FY Reiwa-1 project-evaluation panel
 - After 2nd runway: **18.8 万回/yr (40/hr)**, extendable to 21.1 万回/yr.
 PI report representative hourly capacity value: **32/hr**.
 
-### 5a. Growth years used in the simulation
+### 5a. Demand cases used in the simulation (2025–2026 sources)
 
-Official annual movement forecast (same source): 2025 = **17.7**, 2030 =
-**17.8**, 2035 = **18.2** 万回/yr. The present-day schedule is December 2026,
-so its annual level is linearly interpolated: 17.7 + 0.1 × 1/5 = **17.72**.
+The 2019 Kyushu Regional Development Bureau forecast (18.2 万回/yr in 2035) is
+superseded. The simulation now uses:
 
-| Year | Movement uplift | Medium-share uplift |
-|------|-----------------|---------------------|
-| 2026 | 0 (baseline)    | 0                   |
-| 2030 | 17.8/17.72 − 1 = +0.45% | +0.28% |
-| 2035 | 18.2/17.72 − 1 = +2.71% | +1.71% |
+- **Fukuoka Airport Function Improvement Committee (福岡空港機能向上等検討委員会)**,
+  1st meeting 11 Nov 2025 (secretariat: Kyushu Economic Federation and Fukuoka
+  International Airport Co.). Its material, as presented to the Fukuoka City
+  Council special committee on 28 Jan 2026
+  (city.fukuoka.lg.jp/gikaizimukyoku/giji/shisei/documents/260128_toshimondai_sanko2.pdf,
+  p.12), gives FY2035 movements of **22.3 万回 (mid case)** and **24.0 万回
+  (high case)**. The same slide notes that 24.0 万回 is also the theoretical
+  maximum at 45/hr (slots × operating hours × 365).
+- The same material (p.7) shows that summer 2025 slot requests were well above
+  40/hr in some hours; press coverage of the meeting reports requests above
+  60/hr in some time bands (sky-budget.com, 12 Nov 2025).
+- The committee asked MLIT to bring forward the **45/hr** capacity in the
+  runway-expansion environmental assessment (advanced approach procedures
+  with GPS approaches to both runways from the south). MLIT set up the
+  **Technical Review Committee on Functional Enhancement of Fukuoka Airport**
+  (福岡空港の機能向上に係る技術的検討委員会) on 4 Sep 2026:
+  mlit.go.jp/koku/koku_tk5_000201.html; 2nd meeting press release:
+  mlit.go.jp/report/press/kouku05_hh_000249.html.
+- Current slot limit after the 2nd runway: **40/hr** (Fukuoka City,
+  city.fukuoka.lg.jp/kowan/kukotaisaku/shisei/fukuokakuukounokinoukyouka.html).
 
-Medium-share uplift = 0.63 × movement uplift (the ratio used in the original
-June 2023 study: +5% medium per +8% movements). Both are modelling
-assumptions, set in `GROWTH` in `fukuoka_bluesky_sim.py`.
+| Case | Movements/yr | Scale vs present (480/day × 365 = 175,200) |
+|------|--------------|---------------------------------------------|
+| PRESENT | 175,200 | 1.000 |
+| FY2035_MID | 223,000 | 1.273 |
+| FY2035_HIGH | 240,000 | 1.370 |
+
+Extra flights are added by stratified sampling (stratum = hour × movement ×
+sector, largest-remainder allocation, fixed seed). This keeps each hour's
+fleet mix and replaces the earlier "flip the latest Heavies to Medium" rule.
+
+Operating note from the same committee material (p.9): flow direction is about
+70% north side / 30% south side. Landings from the north (runway 16) are
+straight-in instrument approaches; landings from the south (runway 34) are
+visual circling approaches, which the material says make spacing uneven. This
+study models runway 16 only.
+
+## 5b. Runway occupancy time (ROT) and aircraft performance
+
+- **Arrival ROT, by RECAT-EU group (log-normal, mean / sd in s):** B 52.5 / 7.0,
+  C 55.5 / 4.8, D 44.9 / 6.6, E 44.6 / 6.6, F 45.5 / 6.8. Pérez Maroto, M.,
+  Serrano-Mira, L., Ayra, E. S., Pérez-Castán, J. A., Gómez Arnaldo, C. &
+  Pérez Sanz, L. (2026), *Aerospace* 13(1), 56, doi:10.3390/aerospace13010056
+  (ADS-B, 112,080 arrival pairs, Barcelona RWY 24R, RECAT-EU, 2.5 NM).
+  Barcelona applies HIRO procedures, so these values are a lower bound for FUK;
+  use `--rot-factor` for sensitivity.
+- **ROT sensitivity range (+25%, +50% on the mean):** Sekine, K., Kato, F.,
+  Kageyama, K. & Itoh, E. (2021), *Aerospace* 8(6), 165, Table 6 (Haneda 34L).
+  The same paper gives the controller spacing buffer used here (IAT sigma
+  18 s, "no metering", Table 3, after FAA) and the Japanese limit on
+  simultaneous runway occupancy (0.5% of arrivals).
+- **Aircraft performance:** EUROCONTROL Aircraft Performance Database
+  (contentzone.eurocontrol.int/aircraftperformance), per type: Vat, V2,
+  take-off distance, MTOW, wing span, RECAT-EU group. AT46 (ATR 42-600) has no
+  page; AT45 values are used (same airframe and MTOM).
+- **Departure occupancy** = 2 × take-off distance / V2 (constant acceleration,
+  MTOW). This is a derived upper bound, not a measured distribution.
+
+## 5c. Close-parallel coupling and runway crossings
+
+- CSPR (< 2,500 ft) are treated as a single runway for wake separation: FAA
+  JO 7110.65 §3-9-6; ICAO Doc 4444 §8.7.3 (parallel runways < 760 m).
+- Dependent approaches to CSPR, 1.5 NM diagonal: FAA Order JO 7110.308D (2022),
+  faa.gov/documentLibrary/media/Order/2022-02-03_Order_JO_7110.308D_Simultaneos_Dependent_Approches_to_CSPR_FINAL_SIGNED.pdf
+- No simultaneous take-off and landing on the two FUK runways: Fukuoka
+  committee material (p.9) and press coverage of the MLIT committee (Kyodo,
+  Sep 2026).
+- 60 s reference interval where no departure wake minimum is defined: ICAO
+  APAC eWTS webinar (2023), "ICAO Wake Turbulence Groups" presentation, note
+  on the time-based departure minima comparison.
+- Runway crossings at close parallels are a recognised eWTS hazard in Japan
+  (RJOO arrivals on RWY B crossing RWY A): JCAB, "eWTS Implementation in
+  Japan", ICAO APAC eWTS webinar, 27 Jun 2023.
+- Crossing block time (40 s), taxi penalty (60 s), the 2 NM arrival
+  release rule and the 90 s same-runway departure interval are modelling
+  assumptions, listed as such in the findings document.
 
 ## 6. Primary paper being replicated
 
