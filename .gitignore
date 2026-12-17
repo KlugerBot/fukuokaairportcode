@@ -18,6 +18,8 @@ output/*.scn
 *.scn
 results_*.csv
 comparison_all_scenarios*.csv
+comparison_study_*.csv
+bluesky_verification.csv
 
 # Matplotlib cache (if MPLCONFIGDIR points into the repo)
 .matplotlib/

@@ -3,4 +3,6 @@ bluesky-simulator==1.1.1   # TU Delft ATM simulator (headless-capable)
 python-docx                # Word presentation document generation
 openpyxl                   # Excel (.xlsx) flight workbook generation
 matplotlib                 # charts (make_charts.py)
+openap                     # fuel flow / CO2 (Tier 3; optional, columns skipped if missing)
+numpy                      # used by openap and bluesky
 pymupdf                    # PDF text extraction (AIP parsing)

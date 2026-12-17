@@ -454,6 +454,65 @@ def fig_curfew():
 
 
 # --------------------------------------------------------------------------
+# Tier 3 figures - fuel/CO2 (OpenAP) and closed-loop BlueSky verification
+# --------------------------------------------------------------------------
+def fig_co2():
+    data = {c: load_comparison(c) for c in CASES}
+    if "co2_air_t" not in next(iter(data[CASES[0]].values())):
+        return None
+    fig, axes = plt.subplots(1, len(CASES), figsize=(17, 6), sharey=True)
+    for ax, c in zip(axes, CASES):
+        d = data[c]
+        air = [float(d[s]["co2_air_t"]) for s in ORDER]
+        grd = [float(d[s]["co2_ground_t"]) for s in ORDER]
+        x = range(len(ORDER))
+        ax.bar(x, air, color="#2c6fbb", label="Airborne holding")
+        ax.bar(x, grd, bottom=air, color="#e2862f", label="Ground delay (engines on) + crossing taxi")
+        for i in x:
+            ax.annotate(f"{air[i] + grd[i]:.0f}", (i, air[i] + grd[i]), ha="center", va="bottom", fontsize=7)
+        ax.set_xticks(list(x)); ax.set_xticklabels([SHORT[s] for s in ORDER], fontsize=6)
+        ax.set_title(CASE_LABEL[c].replace("\n", " "), fontsize=10); ax.grid(axis="y", alpha=0.3)
+    axes[0].set_ylabel("t CO2 per day from delay")
+    axes[0].legend(fontsize=8)
+    fig.suptitle("CO2 from runway delay (OpenAP fuel flow; deterministic, legacy wake, FCFS). "
+                 "Ground delay assumes engines running: an upper bound")
+    out = os.path.join(FIG_DIR, "fig11_delay_co2.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.93]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def fig_bluesky_verification():
+    path = os.path.join(BASE_DIR, "bluesky_verification.csv")
+    if not os.path.isfile(path):
+        return None
+    rows = list(csv.DictReader(open(path, newline="", encoding="utf-8")))
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    colors = ["#8893a8", "#2c6fbb", "#b4443c"]
+    for ax, key, req, ttl in ((axes[0], "bs_min_same_nm", 3.0, "Minimum same-runway distance (NM)"),
+                              (axes[1], "bs_min_cross_nm", 1.5, "Minimum cross-runway distance (NM)")):
+        series = []
+        for c in CASES:
+            vals = []
+            for s in ORDER:
+                r = next((r for r in rows if r["scenario"] == s and r["case"] == c), None)
+                v = float(r[key]) if r and r[key] not in ("", "nan") else 0.0
+                vals.append(v if v == v else 0.0)
+            series.append(vals)
+        _bars(ax, ORDER, series, colors, [CASE_LABEL[c].replace("\n", " ") for c in CASES], fmt="{:.2f}")
+        ax.axhline(req, ls="--", color="#b4443c", lw=1.2,
+                   label=f"{'MRS' if req == 3.0 else 'CSPR diagonal'} {req} NM")
+        ax.set_title(ttl, fontsize=10); ax.legend(fontsize=8)
+    los = sum(int(r["bs_los_pairs_arr"]) for r in rows)
+    inf = sum(int(r["bs_infringements"]) for r in rows)
+    fig.suptitle(f"Closed-loop BlueSky check of the optimised schedules (eWTS + CPS): "
+                 f"{len(rows)} runs, {los} arrival losses of separation, {inf} infringements\n"
+                 "(cross-runway bar at 0 = no cross-runway arrival pairs: S0 and S1 land on 16L only)")
+    out = os.path.join(FIG_DIR, "fig12_bluesky_verification.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.9]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+# --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hourly-cases", nargs="*", default=CASES, choices=CASES,
@@ -478,7 +537,7 @@ def main():
         if grid:
             print("  wrote", os.path.basename(grid))
     for fn in (fig_saturation(), fig_wake_scheme(), fig_cps(), fig_p95(),
-               fig_go_around(), fig_curfew()):
+               fig_go_around(), fig_curfew(), fig_co2(), fig_bluesky_verification()):
         if fn:
             print("  wrote", os.path.basename(fn))
     print("Done.")
