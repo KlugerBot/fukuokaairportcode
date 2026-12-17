@@ -175,6 +175,25 @@ LEGACY_ARR_NM = {("H", "H"): 4.0, ("H", "M"): 5.0, ("H", "L"): 6.0, ("M", "L"): 
 # ICAO Doc 4444 legacy departure wake minima (s): 2 min behind a Heavy (and
 # Light behind Medium). Pairs without a wake minimum use DEP_BASE_S.
 LEGACY_DEP_S = {("H", "M"): 120, ("H", "L"): 120, ("M", "L"): 120}
+# ICAO 7-group wake turbulence groups (WTG, PANS-ATM since Nov 2020; JCAB
+# eWTS at RJTT/RJAA since 4 Nov 2020). Source: ICAO APAC eWTS webinar 2023,
+# "ICAO Wake Turbulence Groups", distance-based arrival minima (NM) and
+# time-based departure minima (s). Pairs not listed: no wake minimum.
+WTG_ARR_NM = {
+    ("A", "B"): 4.0, ("A", "C"): 5.0, ("A", "D"): 5.0, ("A", "E"): 6.0, ("A", "F"): 6.0, ("A", "G"): 8.0,
+    ("B", "B"): 3.0, ("B", "C"): 4.0, ("B", "D"): 4.0, ("B", "E"): 5.0, ("B", "F"): 5.0, ("B", "G"): 7.0,
+    ("C", "D"): 3.0, ("C", "E"): 3.5, ("C", "F"): 3.5, ("C", "G"): 6.0,
+    ("D", "G"): 4.0, ("E", "G"): 4.0,
+}
+WTG_DEP_S = {
+    ("A", "B"): 100, ("A", "C"): 120, ("A", "D"): 140, ("A", "E"): 160, ("A", "F"): 160, ("A", "G"): 180,
+    ("B", "D"): 100, ("B", "E"): 120, ("B", "F"): 120, ("B", "G"): 140,
+    ("C", "D"): 80, ("C", "E"): 100, ("C", "F"): 100, ("C", "G"): 120,
+    ("D", "G"): 120, ("E", "G"): 100,
+}
+WAKE_GENERATORS_WTG = {"A", "B", "C"}                 # = legacy SUPER/HEAVY
+WAKE_SCHEMES = ["legacy", "wtg"]
+WAKE_SCHEME = "legacy"                                # "legacy" (ICAO 3-class) or "wtg" (eWTS)
 MRS_NM = 3.0                                          # minimum radar separation on final
 DEP_BASE_S = 90                                       # same-runway dep-dep, no wake minimum
                                                       #   (radar/SID separation; model assumption
@@ -248,6 +267,40 @@ def dep_rot_mean_sd(icao):
     return m, m * DEP_ROT_CV
 
 # ============================================================================
+# 4b. MONTE CARLO  (Tier 2: stochastic ROT, arrival-time jitter, go-around risk)
+# ============================================================================
+MC_SEED = 7                                           # base seed; replication r uses MC_SEED + r
+ARR_READY_SD_S = 300.0                                # arrival readiness at the final-approach fix
+                                                      #   vs schedule, sd (s) (assumption)
+DEP_READY_SD_S = 180.0                                # departure readiness at the runway, sd (s)
+                                                      #   (assumption)
+READY_CLIP_SD = 3.0                                   # truncate jitter at +-3 sd
+DELIVERY_SD_S = ARR_BUFFER_S / math.sqrt(2.0)         # per-aircraft threshold delivery error, so the
+                                                      #   pair inter-arrival time has sd = IAT sigma
+                                                      #   (18 s; Sekine et al. 2021)
+GA_LIMIT = 0.005                                      # Japan: simultaneous runway occupancy must stay
+                                                      #   below 0.5% of arrivals (Sekine et al. 2021)
+
+
+def draw_stochastic(flights, rng):
+    """Sample ROT, readiness and threshold delivery error for one replication."""
+    for f in flights:
+        mu, sg = lognormal_params(f["rot_mean"], f["rot_sd"])
+        f["rot"] = rng.lognormvariate(mu, sg)           # realised ROT (s)
+        sd = ARR_READY_SD_S if f["movement"] == "ARR" else DEP_READY_SD_S
+        e = max(-READY_CLIP_SD, min(READY_CLIP_SD, rng.gauss(0.0, 1.0))) * sd
+        f["ready_sec"] = max(OP_START_S, f["sched_sec"] + e)   # nothing before 07:00
+        f["delivery_err"] = rng.gauss(0.0, DELIVERY_SD_S) if f["movement"] == "ARR" else 0.0
+
+
+def draw_deterministic(flights):
+    """Means, no jitter (the deterministic run)."""
+    for f in flights:
+        f["rot"] = f["rot_mean"]
+        f["ready_sec"] = f["sched_sec"]
+        f["delivery_err"] = 0.0
+
+# ============================================================================
 # 5. DEMAND CASES  (Tier 1 item 5, "Gap 1")
 # ============================================================================
 # Fukuoka Airport Function Improvement Committee (福岡空港機能向上等検討委員会),
@@ -296,6 +349,8 @@ def enrich(f):
     else:
         f["rot_mean"], f["rot_sd"] = dep_rot_mean_sd(icao)
     f["rot"] = f["rot_mean"]                           # deterministic run uses the mean
+    f["ready_sec"] = f["sched_sec"]                    # ready time = schedule (deterministic)
+    f["delivery_err"] = 0.0
     return f
 
 
@@ -366,16 +421,22 @@ def load_flights(path=None, case="PRESENT"):
 # An "event" is a dict with keys: kind ("ARR", "DEP" or "XING"), t (runway time,
 # s), rwy, f (the flight). For XING, rwy = the runway being crossed.
 def _arr_sep_nm(lead, follow):
-    """Distance minimum between two arrivals (legacy ICAO + MRS)."""
+    """Distance minimum between two arrivals (wake scheme + MRS)."""
+    if WAKE_SCHEME == "wtg":
+        return max(MRS_NM, WTG_ARR_NM.get((lead["wtg"], follow["wtg"]), 0.0))
     return max(MRS_NM, LEGACY_ARR_NM.get((lead["wake"], follow["wake"]), 0.0))
 
 
 def _dep_wake_s(lead, follow):
     """Departure wake minimum (s), 0 if the pair has none."""
+    if WAKE_SCHEME == "wtg":
+        return WTG_DEP_S.get((lead["wtg"], follow["wtg"]), 0.0)
     return LEGACY_DEP_S.get((lead["wake"], follow["wake"]), 0.0)
 
 
 def _is_wake_generator(f):
+    if WAKE_SCHEME == "wtg":
+        return f["wtg"] in WAKE_GENERATORS_WTG
     return f["wake"] in WAKE_GENERATORS_LEGACY
 
 
@@ -526,11 +587,12 @@ def _reset(f):
              xing_sec=None, xing_wait_s=0.0, ground_extra_s=0.0)
 
 
-def sequence(flights, scenario):
+def _sequence(flights, scenario, arrival_order=None):
     """
-    Assign every movement a runway and a runway time.
+    Assign every movement a runway and a runway time. Delay is measured from
+    each flight's ready time (= schedule in deterministic runs).
 
-    Phase A  arrivals in order of scheduled time, each at the earliest time
+    Phase A  arrivals in order of ready time (or the given CPS order), each at the earliest time
              that respects every committed arrival on both runways.
     Phase B  each arrival that landed on the "wrong" side crosses the other
              runway at the first gap after it vacates (taxi-in delay).
@@ -562,13 +624,13 @@ def sequence(flights, scenario):
         return choice, cache[choice]
 
     # ---- Phase A: arrivals -------------------------------------------------
-    arrivals = sorted((f for f in flights if f["movement"] == "ARR"),
-                      key=lambda f: (f["sched_sec"], f["flight_no"]))
+    arrivals = arrival_order or sorted((f for f in flights if f["movement"] == "ARR"),
+                                       key=lambda f: (f["ready_sec"], f["flight_no"]))
     for f in arrivals:
         rwy, (t, _) = choose(f, "ARR",
-                             lambda r, f=f: (rs.earliest("ARR", f, r, f["sched_sec"]), None))
+                             lambda r, f=f: (rs.earliest("ARR", f, r, f["ready_sec"]), None))
         rs.commit("ARR", f, rwy, t)
-        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - f["sched_sec"]
+        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - f["ready_sec"]
 
     # ---- Phase B: arrival runway crossings ---------------------------------
     for f in arrivals:
@@ -584,14 +646,14 @@ def sequence(flights, scenario):
 
     # ---- Phase C: departures -----------------------------------------------
     departures = sorted((f for f in flights if f["movement"] == "DEP"),
-                        key=lambda f: (f["sched_sec"], f["flight_no"]))
+                        key=lambda f: (f["ready_sec"], f["flight_no"]))
     for f in departures:
         def plan(r, f=f):
             """(runway time, crossing time or None) for departing from r."""
             x = crosses(f, r, single)
             if x is None:
-                return rs.earliest("DEP", f, r, f["sched_sec"]), None
-            at_rwy = f["sched_sec"] + TAXI_PENALTY_S          # longer taxi route
+                return rs.earliest("DEP", f, r, f["ready_sec"]), None
+            at_rwy = f["ready_sec"] + TAXI_PENALTY_S          # longer taxi route
             tx = rs.earliest("XING", f, x, at_rwy - TAXI_AFTER_XING_S)
             ready = max(at_rwy, tx + XING_BLOCK_S + TAXI_AFTER_XING_S)
             return rs.earliest("DEP", f, r, ready), tx
@@ -602,11 +664,121 @@ def sequence(flights, scenario):
             tx = rs.earliest("XING", f, x, tx)
             rs.commit("XING", f, x, tx)
             f["xing_rwy"], f["xing_sec"] = x, tx
-            f["xing_wait_s"] = tx - (f["sched_sec"] + TAXI_PENALTY_S - TAXI_AFTER_XING_S)
+            f["xing_wait_s"] = tx - (f["ready_sec"] + TAXI_PENALTY_S - TAXI_AFTER_XING_S)
             t = rs.earliest("DEP", f, rwy, max(t, tx + XING_BLOCK_S + TAXI_AFTER_XING_S))
         rs.commit("DEP", f, rwy, t)
-        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - f["sched_sec"]
+        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - f["ready_sec"]
     return rs
+
+
+def sequence(flights, scenario, seq="fcfs", k=None):
+    """
+    Sequence with first-come-first-served arrivals ("fcfs") or with the
+    constrained-position-shifting arrival order ("cps", max shift k). The CPS
+    schedule is kept only if it lowers total arrival delay; otherwise the FCFS
+    schedule is returned (FCFS is always a feasible CPS order).
+    """
+    if seq == "fcfs":
+        return _sequence(flights, scenario)
+    order = cps_order(flights, scenario, k if k is not None else CPS_K)
+    rs = _sequence(flights, scenario, arrival_order=order)
+    cps_delay = sum(f["delay_s"] for f in flights if f["movement"] == "ARR")
+    snap = {id(f): dict(f) for f in flights}
+    rs_f = _sequence(flights, scenario)
+    fcfs_delay = sum(f["delay_s"] for f in flights if f["movement"] == "ARR")
+    if cps_delay < fcfs_delay - 1e-6:
+        for f in flights:                              # restore the CPS schedule
+            f.update(snap[id(f)])
+        return rs
+    return rs_f
+
+# ============================================================================
+# 10b. CONSTRAINED POSITION SHIFTING  (Tier 2; Balakrishnan & Chandran 2010)
+# ============================================================================
+# Arrival sequencing with a maximum position shift k from the FCFS order,
+# solved by dynamic programming over positions. State = (positions filled,
+# which aircraft inside the shift window are already placed (bitmask), the
+# last arrival on each runway). Objective: minimum total arrival delay. With
+# release (ready) times and two coupled runways the label keeps only the last
+# arrival per runway, so the DP is exact for the separation-only single-runway
+# case and a high-quality heuristic otherwise; the chosen order is then
+# re-timed exactly by the runway engine, and FCFS is kept if it is better.
+CPS_K = 2                                              # max position shift (typical 1-3)
+
+
+def cps_order(flights, scenario, k=CPS_K):
+    """Return the arrival list in the CPS-optimal order."""
+    arr = sorted((f for f in flights if f["movement"] == "ARR"),
+                 key=lambda f: (f["ready_sec"], f["flight_no"]))
+    n = len(arr)
+    if n == 0 or k <= 0:
+        return arr
+    single = (scenario == "S0_SINGLE_PRE2025")
+    names = [RWY_EAST] if single else [RWY_EAST, RWY_WEST]
+    policy = POLICIES[scenario]
+    ev = [{"kind": "ARR", "f": f} for f in arr]
+
+    def land(j, last):
+        """(runway, time) for arrival j given last = {rwy: (idx, t)}."""
+        f = arr[j]
+        def probe(r):
+            t = f["ready_sec"]
+            for rw, (i, ti) in last.items():
+                t = max(t, ti + gap_s(ev[i], ev[j], rw == r))
+            return t
+        choice = policy(f, probe)
+        if single or (choice is not None and choice not in names):
+            choice = RWY_EAST
+        if choice is None:
+            home = APRON_RUNWAY[f["sector"]]
+            choice = min(names, key=lambda r: (probe(r), r != home))
+        return choice, probe(choice)
+
+    # label: (total_delay, makespan, last(dict rwy->(idx,t)), parent_label, j)
+    full = (1 << k) - 1                                # indices < 0 count as placed
+    layer = {(full, ()): (0.0, 0.0, {}, None, None)}
+    for p in range(n):
+        nxt = {}
+        base = p - k                                   # bit m of mask = index base + m
+        for (mask, _), lab in layer.items():
+            tot, mk, last, _, _ = lab
+            for m in range(0, 2 * k + 1):
+                j = base + m
+                if j < 0 or j >= n or (m < 2 * k and mask >> m & 1):
+                    continue
+                nm = mask | (1 << m)
+                if not nm & 1:                         # index base must be placed by now
+                    continue
+                rwy, t = land(j, last)
+                nl = dict(last); nl[rwy] = (j, t)
+                key = (nm >> 1, tuple(sorted((r, i) for r, (i, _) in nl.items())))
+                cand = (tot + t - arr[j]["ready_sec"], max(mk, t), nl, lab, j)
+                old = nxt.get(key)
+                if old is None or (cand[0], cand[1]) < (old[0], old[1]):
+                    nxt[key] = cand
+        layer = nxt
+    best = min(layer.values(), key=lambda lab: (lab[0], lab[1]))
+    order = []
+    while best is not None and best[4] is not None:
+        order.append(arr[best[4]]); best = best[3]
+    order.reverse()
+    return order
+
+
+def count_go_arounds(rs):
+    """ROT-limited go-arounds: consecutive arrivals on one runway whose realised
+    inter-arrival time (incl. threshold delivery error) is shorter than the
+    leader's realised ROT. Returns (go-arounds, arrival pairs)."""
+    ga = pairs = 0
+    for r in rs.names:
+        evs = rs.evs[r]
+        for a, b in zip(evs, evs[1:]):
+            if a["kind"] == "ARR" and b["kind"] == "ARR":
+                pairs += 1
+                iat = (b["t"] + b["f"]["delivery_err"]) - (a["t"] + a["f"]["delivery_err"])
+                if iat < a["f"]["rot"]:
+                    ga += 1
+    return ga, pairs
 
 # ============================================================================
 # 11. METRICS
@@ -660,6 +832,49 @@ def collect_metrics(flights, rs, scenario, case):
         "curfew_arr": sum(1 for f in late if f["movement"] == "ARR"),
         "curfew_dep": sum(1 for f in late if f["movement"] == "DEP"),
         "last_movement": max(f["actual_sec"] for f in flights),
+        "wake_scheme": WAKE_SCHEME,
+    }
+
+
+def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
+    """
+    Monte Carlo replications of one scenario/case: each replication samples
+    every flight's ROT (log-normal), readiness jitter and threshold delivery
+    error. Returns pooled statistics:
+      mc_avg_dep / mc_avg_arr   mean over replications of the daily average
+      mc_p95_dep / mc_p95_arr   95th percentile over all flights x replications
+      ga_prob                   ROT-limited go-arounds / consecutive arrival pairs
+      curfew_mean / curfew_prob mean breaches per day / share of days with >= 1
+      divert_mean / divert_prob same, arrivals only (diversion risk)
+      curfew_rwy_*              breaches caused by the runway queue (ready
+                                before 22:00, served after it)
+    """
+    flights = build_demand(base, case)
+    dep_all, arr_all, avg_dep, avg_arr = [], [], [], []
+    ga = pairs = 0
+    late, late_arr, late_rwy = [], [], []
+    for r in range(reps):
+        draw_stochastic(flights, random.Random(MC_SEED + r))
+        rs = sequence(flights, scenario, seq)
+        d = [f["delay_s"] for f in flights if f["movement"] == "DEP"]
+        a = [f["delay_s"] for f in flights if f["movement"] == "ARR"]
+        dep_all += d; arr_all += a
+        avg_dep.append(sum(d) / len(d)); avg_arr.append(sum(a) / len(a))
+        g, p = count_go_arounds(rs); ga += g; pairs += p
+        lt = [f for f in flights if f["actual_sec"] > OP_END_S]
+        late.append(len(lt)); late_arr.append(sum(1 for f in lt if f["movement"] == "ARR"))
+        # runway-induced: ready before 22:00 but served after it (excludes flights
+        # whose own lateness alone already put them past the curfew)
+        late_rwy.append(sum(1 for f in lt if f["ready_sec"] <= OP_END_S))
+    mean = lambda xs: sum(xs) / len(xs)
+    return {
+        "mc_reps": reps,
+        "mc_avg_dep": mean(avg_dep), "mc_avg_arr": mean(avg_arr),
+        "mc_p95_dep": percentile(dep_all, 95), "mc_p95_arr": percentile(arr_all, 95),
+        "ga_prob": ga / pairs if pairs else 0.0,
+        "curfew_mean": mean(late), "curfew_prob": sum(1 for x in late if x) / reps,
+        "divert_mean": mean(late_arr), "divert_prob": sum(1 for x in late_arr if x) / reps,
+        "curfew_rwy_mean": mean(late_rwy), "curfew_rwy_prob": sum(1 for x in late_rwy if x) / reps,
     }
 
 
@@ -670,10 +885,24 @@ def mins(s):
 def report(m, flights):
     """Print one run's metrics."""
     print("=" * 66)
-    print(f"  SCENARIO: {m['scenario']}   DEMAND CASE: {m['case']}")
+    print(f"  SCENARIO: {m['scenario']}   DEMAND CASE: {m['case']}   "
+          f"WAKE: {m.get('wake_scheme', 'legacy')}   SEQ: {m.get('seq', 'fcfs')}")
     if m["scenario"] in REQUIRES_16R_EQUIPPED:
         print("  [16R-equipped counterfactual: requires 16R approach aids]")
     print("=" * 66)
+    # headline KPI: the 22:00 curfew (Tier 2)
+    print(f"CURFEW (22:00)      : {m['curfew_total']} movements after 22:00 "
+          f"(ARR {m['curfew_arr']} = diversion candidates)")
+    if "mc_reps" in m:
+        print(f"  Monte Carlo x{m['mc_reps']}: P(any breach) {m['curfew_prob']:.0%}, "
+              f"mean {m['curfew_mean']:.1f}/day; P(any diversion) {m['divert_prob']:.0%}, "
+              f"mean {m['divert_mean']:.1f}/day")
+        print(f"  runway-induced (ready before 22:00): P(any) {m['curfew_rwy_prob']:.0%}, "
+              f"mean {m['curfew_rwy_mean']:.1f}/day")
+        print(f"  Monte Carlo delay  : avg dep {mins(m['mc_avg_dep'])}, P95 dep {mins(m['mc_p95_dep'])}; "
+              f"avg arr {mins(m['mc_avg_arr'])}, P95 arr {mins(m['mc_p95_arr'])}")
+        print(f"  ROT-limited go-around probability: {m['ga_prob']:.3%} "
+              f"(Japan limit {GA_LIMIT:.1%})")
     print(f"Total movements     : {m['total']} (ARR {m['arr']}, DEP {m['dep']})")
     print(f"Runway load         : {m['load']}")
     print(f"Avg / P95 / max dep delay   : {mins(m['avg_dep'])} / {mins(m['p95_dep'])} / {mins(m['max_dep'])}")
@@ -706,7 +935,7 @@ def saturation_capacity(scenario, base=None, rate_hr=90, hours=3):
         src = (arrs if i % 2 == 0 else deps)[(i // 2) % (len(arrs) if i % 2 == 0 else len(deps))]
         f = dict(src)
         f["flight_no"] = f"SAT{i}"
-        f["sched_sec"] = OP_START_S + int(i * 3600 / rate_hr)
+        f["sched_sec"] = f["ready_sec"] = OP_START_S + int(i * 3600 / rate_hr)
         stream.append(f)
     sequence(stream, scenario)
     w0, w1 = OP_START_S + 3600, OP_START_S + 7200
@@ -778,12 +1007,17 @@ def run_bluesky(scn_path, step_dt=5):
 # ============================================================================
 # 14. OUTPUT FILES
 # ============================================================================
-def run_tag(scenario, case):
-    return f"{scenario}_{case}"
+DEFAULT_COMBO = ("legacy", "fcfs")                    # wake scheme, sequencing
 
 
-def save_results(flights, scenario, case):
-    path = os.path.join(BASE_DIR, f"results_{run_tag(scenario, case)}.csv")
+def run_tag(scenario, case, wake="legacy", seq="fcfs"):
+    """File tag; the default combination keeps the short name."""
+    tag = f"{scenario}_{case}"
+    return tag if (wake, seq) == DEFAULT_COMBO else f"{tag}_{wake}_{seq}"
+
+
+def save_results(flights, scenario, case, wake="legacy", seq="fcfs"):
+    path = os.path.join(BASE_DIR, f"results_{run_tag(scenario, case, wake, seq)}.csv")
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.writer(fh)
         w.writerow(["flight_no", "movement", "sector", "icao_type", "wake", "wtg",
@@ -799,19 +1033,24 @@ def save_results(flights, scenario, case):
 
 
 COMPARISON_FIELDS = [
-    "scenario", "case", "total", "arrivals", "departures",
+    "scenario", "case", "wake_scheme", "sequencing", "total", "arrivals", "departures",
     "avg_dep_delay_s", "avg_arr_hold_s", "p95_dep_delay_s", "p95_arr_hold_s",
     "max_dep_delay_s", "max_arr_hold_s", "peak_demand_hour", "peak_demand_count",
     "peak_served_count", "runway_load", "crossings", "avg_crossing_wait_s",
     "avg_arr_ground_extra_s", "curfew_breaches", "curfew_arr", "curfew_dep",
-    "last_movement", "saturation_mvts_hr", "requires_16R_equipped",
+    "last_movement", "saturation_mvts_hr",
+    "mc_reps", "mc_avg_dep_delay_s", "mc_avg_arr_hold_s", "mc_p95_dep_delay_s",
+    "mc_p95_arr_hold_s", "go_around_prob", "curfew_mean", "curfew_prob",
+    "divert_mean", "divert_prob", "curfew_rwy_mean", "curfew_rwy_prob",
+    "requires_16R_equipped",
 ]
 
 
 def comparison_row(m):
-    return {
-        "scenario": m["scenario"], "case": m["case"], "total": m["total"],
-        "arrivals": m["arr"], "departures": m["dep"],
+    row = {
+        "scenario": m["scenario"], "case": m["case"],
+        "wake_scheme": m.get("wake_scheme", "legacy"), "sequencing": m.get("seq", "fcfs"),
+        "total": m["total"], "arrivals": m["arr"], "departures": m["dep"],
         "avg_dep_delay_s": round(m["avg_dep"]), "avg_arr_hold_s": round(m["avg_arr"]),
         "p95_dep_delay_s": round(m["p95_dep"]), "p95_arr_hold_s": round(m["p95_arr"]),
         "max_dep_delay_s": round(m["max_dep"]), "max_arr_hold_s": round(m["max_arr"]),
@@ -824,11 +1063,21 @@ def comparison_row(m):
         "saturation_mvts_hr": m.get("saturation", ""),
         "requires_16R_equipped": "yes" if m["scenario"] in REQUIRES_16R_EQUIPPED else "no",
     }
+    if "mc_reps" in m:
+        row.update({
+            "mc_reps": m["mc_reps"],
+            "mc_avg_dep_delay_s": round(m["mc_avg_dep"]), "mc_avg_arr_hold_s": round(m["mc_avg_arr"]),
+            "mc_p95_dep_delay_s": round(m["mc_p95_dep"]), "mc_p95_arr_hold_s": round(m["mc_p95_arr"]),
+            "go_around_prob": f"{m['ga_prob']:.5f}",
+            "curfew_mean": f"{m['curfew_mean']:.2f}", "curfew_prob": f"{m['curfew_prob']:.3f}",
+            "divert_mean": f"{m['divert_mean']:.2f}", "divert_prob": f"{m['divert_prob']:.3f}",
+            "curfew_rwy_mean": f"{m['curfew_rwy_mean']:.2f}",
+            "curfew_rwy_prob": f"{m['curfew_rwy_prob']:.3f}",
+        })
+    return row
 
 
-def write_comparison(all_metrics, case):
-    """One comparison CSV per demand case: one row per scenario."""
-    path = os.path.join(BASE_DIR, f"comparison_all_scenarios_{case}.csv")
+def _write_rows(path, all_metrics):
     with open(path, "w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=COMPARISON_FIELDS)
         w.writeheader()
@@ -837,45 +1086,73 @@ def write_comparison(all_metrics, case):
     print(f"\nComparison summary written: {path}")
 
 
+def write_comparison(all_metrics, case):
+    """Default combination (legacy wake, FCFS): one row per scenario."""
+    _write_rows(os.path.join(BASE_DIR, f"comparison_all_scenarios_{case}.csv"), all_metrics)
+
+
+def write_study(all_metrics, case):
+    """Full study matrix: one row per scenario x wake scheme x sequencing."""
+    _write_rows(os.path.join(BASE_DIR, f"comparison_study_{case}.csv"), all_metrics)
+
+
 def print_comparison_table(all_metrics, case):
-    print("\n" + "=" * 104)
+    print("\n" + "=" * 118)
     print(f"  SIDE-BY-SIDE COMPARISON  (demand case {case})   delays in SECONDS   * = needs 16R equipped")
-    print("=" * 104)
-    print(f"{'scenario':<30}{'total':>6}{'avg dep':>9}{'avg arr':>9}{'p95 dep':>9}"
-          f"{'p95 arr':>9}{'xings':>7}{'curfew':>8}{'sat/hr':>8}{'16R?':>6}")
-    print("-" * 104)
+    print("=" * 118)
+    print(f"{'scenario':<30}{'wake':>7}{'seq':>5}{'avg dep':>9}{'avg arr':>9}{'p95 dep':>9}"
+          f"{'p95 arr':>9}{'xings':>7}{'curfew':>8}{'P(div)':>8}{'GA %':>8}{'sat/hr':>8}{'16R?':>5}")
+    print("-" * 118)
     for m in all_metrics:
         flag = "*" if m["scenario"] in REQUIRES_16R_EQUIPPED else ""
-        print(f"{m['scenario']:<30}{m['total']:>6}{round(m['avg_dep']):>9}{round(m['avg_arr']):>9}"
-              f"{round(m['p95_dep']):>9}{round(m['p95_arr']):>9}{m['crossings']:>7}"
-              f"{m['curfew_total']:>8}{str(m.get('saturation', '')):>8}{flag:>6}")
-    print("-" * 104)
+        mc = "mc_reps" in m
+        dep = m["mc_avg_dep"] if mc else m["avg_dep"]
+        arr = m["mc_avg_arr"] if mc else m["avg_arr"]
+        p95d = m["mc_p95_dep"] if mc else m["p95_dep"]
+        p95a = m["mc_p95_arr"] if mc else m["p95_arr"]
+        div = f"{m['divert_prob']:.0%}" if mc else "-"
+        ga = f"{100 * m['ga_prob']:.2f}" if mc else "-"
+        print(f"{m['scenario']:<30}{m.get('wake_scheme', 'legacy'):>7}{m.get('seq', 'fcfs'):>5}"
+              f"{round(dep):>9}{round(arr):>9}{round(p95d):>9}{round(p95a):>9}{m['crossings']:>7}"
+              f"{m['curfew_total']:>8}{div:>8}{ga:>8}{str(m.get('saturation', '')):>8}{flag:>5}")
+    print("-" * 118)
+    print("With Monte Carlo, delays are MC means/P95; 'curfew' is the deterministic count; "
+          "P(div) = share of days with an arrival after 22:00.")
 
 # ============================================================================
 # 15. MAIN
 # ============================================================================
 def run_one(scenario, case="PRESENT", do_bluesky=False, do_save=False, quiet=False,
-            base=None):
-    """Run a single scenario: sequence, report, write .scn, optional sim/save."""
-    flights = build_demand(base or read_csv(INPUT_CSV), case)   # fresh data each run
-    rs = sequence(flights, scenario)
+            base=None, wake="legacy", seq="fcfs", mc=0):
+    """Run one scenario/case/wake/sequencing: deterministic run (+ optional
+    Monte Carlo), report, write .scn, optional BlueSky and results CSV."""
+    global WAKE_SCHEME
+    WAKE_SCHEME = wake
+    base = base or read_csv(INPUT_CSV)
+    flights = build_demand(base, case)                 # fresh data each run
+    draw_deterministic(flights)
+    rs = sequence(flights, scenario, seq)
     m = collect_metrics(flights, rs, scenario, case)
+    m["seq"] = seq
     m["saturation"] = saturation_capacity(scenario, base)[0]
+    if mc:
+        m.update(run_monte_carlo(base, scenario, case, mc, seq))
+        draw_deterministic(flights)                    # files below = deterministic run
     if not quiet:
         report(m, flights)
-    scn = os.path.join(BASE_DIR, f"{run_tag(scenario, case)}.scn")
+    scn = os.path.join(BASE_DIR, f"{run_tag(scenario, case, wake, seq)}.scn")
     write_scn(flights, scn)
     if not quiet:
         print(f"\nBlueSky scenario written: {scn}")
     if do_bluesky:
         run_bluesky(scn)
     if do_save:
-        save_results(flights, scenario, case)
+        save_results(flights, scenario, case, wake, seq)
     return m
 
 
 def main():
-    global ROT_FACTOR
+    global ROT_FACTOR, CPS_K, WAKE_SCHEME
     ap = argparse.ArgumentParser()
     ap.add_argument("--scenario", default="S1_CURRENT_AIP", choices=list(POLICIES))
     ap.add_argument("--case", default="PRESENT", choices=CASES,
@@ -883,7 +1160,16 @@ def main():
     ap.add_argument("--all", action="store_true",
                     help="run EVERY scenario, save each + a comparison CSV")
     ap.add_argument("--all-cases", action="store_true",
-                    help="with --all, run all three demand cases")
+                    help="with --all or --study, run all three demand cases")
+    ap.add_argument("--wake", default="legacy", choices=WAKE_SCHEMES,
+                    help="wake separation: legacy ICAO 3-class or wtg (ICAO 7-group / JCAB eWTS)")
+    ap.add_argument("--seq", default="fcfs", choices=["fcfs", "cps"],
+                    help="arrival sequencing: first-come-first-served or constrained position shifting")
+    ap.add_argument("--cps-k", type=int, default=CPS_K, help="CPS maximum position shift")
+    ap.add_argument("--mc", type=int, default=0,
+                    help="Monte Carlo replications (0 = deterministic only)")
+    ap.add_argument("--study", action="store_true",
+                    help="full matrix: every scenario x {legacy, wtg} x {fcfs, cps}, with --mc")
     ap.add_argument("--saturation", action="store_true",
                     help="print the maximum hourly throughput of every scenario")
     ap.add_argument("--rot-factor", type=float, default=1.0,
@@ -892,28 +1178,46 @@ def main():
     ap.add_argument("--save", action="store_true", help="write per-flight results CSV")
     args = ap.parse_args()
     ROT_FACTOR = args.rot_factor
+    CPS_K = args.cps_k
 
     base = read_csv(INPUT_CSV)
+    cases = CASES if args.all_cases else [args.case]
     if args.saturation:
-        print("Saturation capacity (present fleet mix, movements served in a saturated hour)")
+        WAKE_SCHEME = args.wake
+        print(f"Saturation capacity (present fleet mix, wake {args.wake}, movements served in a saturated hour)")
         for sc in POLICIES:
             tot, a, d = saturation_capacity(sc, base)
             print(f"  {sc:<30} {tot:>3}/hr  (ARR {a}, DEP {d})")
         print("Official slot values: 35/hr pre-2019, 38/hr 2019, 40/hr 2025, 45/hr MLIT target")
         return
+    if args.study:
+        for case in cases:
+            rows = []
+            for wake in WAKE_SCHEMES:
+                for seq in ("fcfs", "cps"):
+                    for sc in POLICIES:
+                        rows.append(run_one(sc, case, do_save=True, quiet=True, base=base,
+                                            wake=wake, seq=seq, mc=args.mc))
+                        print(f"  done {case} {wake} {seq} {sc}")
+            write_study(rows, case)
+            write_comparison([m for m in rows if (m["wake_scheme"], m["seq"]) == DEFAULT_COMBO], case)
+            print_comparison_table(rows, case)
+        return
     if args.all:
-        cases = CASES if args.all_cases else [args.case]
         for case in cases:
             all_metrics = []
             for sc in POLICIES:
-                all_metrics.append(run_one(sc, case, do_bluesky=args.bluesky,
-                                           do_save=True, base=base))
+                all_metrics.append(run_one(sc, case, do_bluesky=args.bluesky, do_save=True,
+                                           base=base, wake=args.wake, seq=args.seq, mc=args.mc))
                 print()
-            write_comparison(all_metrics, case)
+            if (args.wake, args.seq) == DEFAULT_COMBO:
+                write_comparison(all_metrics, case)
+            else:
+                write_study(all_metrics, case)
             print_comparison_table(all_metrics, case)
     else:
-        run_one(args.scenario, args.case, do_bluesky=args.bluesky,
-                do_save=args.save, base=base)
+        run_one(args.scenario, args.case, do_bluesky=args.bluesky, do_save=args.save,
+                base=base, wake=args.wake, seq=args.seq, mc=args.mc)
 
 
 if __name__ == "__main__":
