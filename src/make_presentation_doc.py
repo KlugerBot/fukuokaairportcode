@@ -379,8 +379,13 @@ para("Separations are measured threshold to threshold. The leader's runway "
 h2("6.5 Runway crossings and arrival priority")
 para("The domestic apron lies east of 16L and the international apron west of "
      "16R. A domestic flight using 16R, or an international flight using 16L, "
-     "crosses the other runway. Each crossing blocks the crossed runway for 40 s "
-     "and adds 60 s of taxi time. Arrivals are sequenced first (they cannot hold "
+     "crosses the other runway. Each crossing blocks the crossed runway for 40 s. "
+     "With no wait, a cross-apron routing costs 60 s of extra ground time, the "
+     "crossing included, for arrivals and departures alike (a departure reaches "
+     "the hold-short point, crosses in 40 s and taxis 20 s to line up); any wait "
+     "for a gap in the crossed runway comes on top. This routing time is logged "
+     "separately (ground_extra_s) from the runway queue delay (delay_s), so "
+     "arrival and departure delays are comparable. Arrivals are sequenced first (they cannot hold "
      "on the ground); runway crossings and departures are then fitted into the "
      "gaps without moving any arrival.")
 
@@ -416,8 +421,10 @@ bullet("Sequencing: first-come-first-served is compared with constrained positio
 h2("6.8 Sustainability KPIs and closed-loop BlueSky verification")
 bullet("Fuel and CO2: OpenAP (Sun et al., 2020) fuel flow per type for airborne "
        "holding (level flight at 8,000 ft, 210 kt CAS, 75% of MTOW) and for ground "
-       "delay at 7% thrust (ICAO LTO idle/taxi). Ground delay is counted with "
-       "engines running, an upper bound. CO2 = 3.16 kg per kg of fuel.")
+       "time at 7% thrust (ICAO LTO idle/taxi). Cross-apron taxi and crossing "
+       "time always burn fuel; the departure runway queue is counted with "
+       "engines running (upper bound) and, as a sensitivity, with only 30% of it "
+       "engines-on (gate holding under TSAT/A-CDM). CO2 = 3.16 kg per kg of fuel.")
 bullet("BlueSky replay: arrivals spawn 6 NM out on final at the time that makes "
        "them cross the threshold at their sequenced time (the flight time is "
        "measured per type in BlueSky), and are deleted at touch-down; departures "

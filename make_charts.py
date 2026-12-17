@@ -308,22 +308,35 @@ def fig_saturation():
     scen = [s for s in ORDER if s in rows and rows[s].get("saturation_mvts_hr")]
     if not scen:
         return None
-    vals = [float(rows[s]["saturation_mvts_hr"]) for s in scen]
-    fig, ax = plt.subplots(figsize=(12, 6.5))
-    bars = ax.bar(range(len(scen)), vals, color="#2c6fbb")
+    path = os.path.join(BASE_DIR, f"comparison_study_{CASES[0]}.csv")
+    combos = [("legacy", "fcfs")]
+    if os.path.isfile(path):                    # all wake x sequencing combinations
+        st = {(r["scenario"], r["wake_scheme"], r["sequencing"]): r
+              for r in csv.DictReader(open(path, newline="", encoding="utf-8"))}
+        combos = [("legacy", "fcfs"), ("legacy", "cps"), ("wtg", "fcfs"), ("wtg", "cps")]
+        series = [[float(st[(s, w, q)]["saturation_mvts_hr"]) for s in scen] for w, q in combos]
+    else:
+        series = [[float(rows[s]["saturation_mvts_hr"]) for s in scen]]
+    fig, ax = plt.subplots(figsize=(13, 6.5))
+    n = len(series); w = 0.8 / n
+    pal = ["#8893a8", "#2c6fbb", "#e2862f", "#4a9e5c"]
+    for i, vals in enumerate(series):
+        xs = [g + (i - (n - 1) / 2) * w for g in range(len(scen))]
+        bars = ax.bar(xs, vals, w, color=pal[i], label=f"{combos[i][0]} wake, {combos[i][1].upper()}")
+        for b in bars:
+            ax.annotate(f"{b.get_height():.0f}", (b.get_x() + b.get_width() / 2, b.get_height()),
+                        ha="center", va="bottom", fontsize=7)
     colors = ["#999999", "#e2862f", "#b4443c", "#6a3d9a"]
     for (v, lbl), c in zip(OFFICIAL, colors):
         ax.axhline(v, ls="--", lw=1.2, color=c, label=lbl)
-    for b in bars:
-        ax.annotate(f"{b.get_height():.0f}", (b.get_x() + b.get_width() / 2, b.get_height()),
-                    ha="center", va="bottom", fontsize=9)
+    vals = [v for s in series for v in s]
     ax.set_xticks(range(len(scen))); ax.set_xticklabels([SHORT[s] for s in scen], fontsize=8)
     ax.set_ylabel("Movements per hour")
     ax.set_title("Model saturation capacity (present fleet mix, RWY 16, deterministic) vs "
                  "official FUK hourly values\nOfficial values are declared slot limits for "
                  "both runway directions and include planning buffers")
-    ax.legend(fontsize=8, loc="upper left"); ax.grid(axis="y", alpha=0.3)
-    ax.set_ylim(0, max(vals + [45]) * 1.15)
+    ax.legend(fontsize=7, loc="upper left", ncol=2); ax.grid(axis="y", alpha=0.3)
+    ax.set_ylim(0, max(vals + [45]) * 1.2)
     out = os.path.join(FIG_DIR, "fig5_saturation_capacity.png")
     fig.tight_layout(); fig.savefig(out, dpi=200); plt.close(fig)
     return out
@@ -467,7 +480,11 @@ def fig_co2():
         grd = [float(d[s]["co2_ground_t"]) for s in ORDER]
         x = range(len(ORDER))
         ax.bar(x, air, color="#2c6fbb", label="Airborne holding")
-        ax.bar(x, grd, bottom=air, color="#e2862f", label="Ground delay (engines on) + crossing taxi")
+        ax.bar(x, grd, bottom=air, color="#e2862f", label="Ground: queue (engines on) + crossing taxi")
+        lo = [float(d[s]["co2_ground_lo_t"]) for s in ORDER] if d[ORDER[0]].get("co2_ground_lo_t") else None
+        if lo:
+            ax.scatter(list(x), [a + g for a, g in zip(air, lo)], marker="_", s=300, color="black",
+                       zorder=3, label="Total if 30% of queue engines-on")
         for i in x:
             ax.annotate(f"{air[i] + grd[i]:.0f}", (i, air[i] + grd[i]), ha="center", va="bottom", fontsize=7)
         ax.set_xticks(list(x)); ax.set_xticklabels([SHORT[s] for s in ORDER], fontsize=6)
@@ -475,7 +492,7 @@ def fig_co2():
     axes[0].set_ylabel("t CO2 per day from delay")
     axes[0].legend(fontsize=8)
     fig.suptitle("CO2 from runway delay (OpenAP fuel flow; deterministic, legacy wake, FCFS). "
-                 "Ground delay assumes engines running: an upper bound")
+                 "Bars: departure queue engines-on (upper bound); black tick: 30% engines-on")
     out = os.path.join(FIG_DIR, "fig11_delay_co2.png")
     fig.tight_layout(rect=[0, 0, 1, 0.93]); fig.savefig(out, dpi=200); plt.close(fig)
     return out

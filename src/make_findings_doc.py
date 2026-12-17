@@ -197,8 +197,15 @@ bullet("The two runways are dependent for every pair type (210.6 m < 760 m): "
        f"{SIM.CROSS_DEP_BASE_S} s across runways, and no simultaneous landing and "
        "take-off.")
 bullet("Domestic aircraft using 16R and international aircraft using 16L cross the "
-       f"other runway. Each crossing blocks that runway for {SIM.XING_BLOCK_S:.0f} s "
-       f"and adds {SIM.TAXI_PENALTY_S:.0f} s of taxi time.")
+       f"other runway. Each crossing blocks that runway for {SIM.XING_BLOCK_S:.0f} s. "
+       f"A cross-apron routing costs {SIM.TAXI_PENALTY_S:.0f} s of extra ground time "
+       "with no wait, the crossing included, for arrivals and departures alike, plus "
+       "any wait for a gap in the crossed runway. A departure reaches the hold-short "
+       f"point, crosses ({SIM.XING_BLOCK_S:.0f} s), taxis {SIM.TAXI_AFTER_XING_S:.0f} s to "
+       f"line up, and is at the runway {SIM.TAXI_PENALTY_S:.0f} s later than by the direct "
+       "route. This routing time is logged as ground_extra_s for both arrivals and "
+       "departures; delay_s is the runway queue only (airborne holding for arrivals, "
+       "waiting at the runway for departures).")
 bullet("Arrivals have priority: they are sequenced first, and departures use the "
        "gaps the arrival stream leaves.")
 bullet("Aircraft types come from the flight file. Present-day mix: "
@@ -223,6 +230,22 @@ para(f"The model gives {SAT[S0]}/hr for the single runway and {SAT[S1]}/hr for t
      "are higher than the declared limits because the declared limits also cover "
      "runway 34 (visual circling approaches, about 30% of operations), weather and "
      "schedule buffers, which this deterministic runway-16 model does not include.")
+_stp = os.path.join(BASE, f"comparison_study_{P}.csv")
+if os.path.isfile(_stp):
+    _st = {(r["scenario"], r["wake_scheme"], r["sequencing"]): r
+           for r in csv.DictReader(open(_stp, encoding="utf-8"))}
+    _cmb = [("legacy", "fcfs"), ("legacy", "cps"), ("wtg", "fcfs"), ("wtg", "cps")]
+    para("Saturation capacity by wake scheme and sequencing (mvts/hr). Each value uses "
+         "the same wake scheme and sequencing as the run it belongs to:")
+    table(["Scenario"] + [f"{w} / {q.upper()}" for w, q in _cmb],
+          [[label(s)] + [_st[(s, w, q)]["saturation_mvts_hr"] for w, q in _cmb] for s in ORDER])
+    _best = max(((s, w, q) for s in ORDER for w, q in _cmb),
+                key=lambda k: float(_st[k]["saturation_mvts_hr"]))
+    para(f"Highest: {NAME[_best[0]]} with {_best[1]} wake and {_best[2].upper()} "
+         f"({_st[_best]['saturation_mvts_hr']}/hr). CPS only reorders arrivals and minimises "
+         "their total delay; under the 7-group matrix it packs arrivals tighter, which "
+         "leaves fewer gaps for departures, so total saturation throughput can fall "
+         "even though arrival throughput rises.")
 figure("fig5_saturation_capacity.png",
        "Figure 1. Model saturation capacity versus official FUK hourly values.")
 
@@ -366,19 +389,31 @@ if HAS_CO2:
     para("Fuel flow per type from OpenAP (Sun et al., 2020): airborne holding in level "
          f"flight at {SIM.HOLD_ALT_FT} ft and {SIM.HOLD_CAS_KT} kt CAS at "
          f"{SIM.LANDING_MASS_FRAC:.0%} of MTOW; ground delay at {SIM.IDLE_THRUST_FRAC:.0%} "
-         "thrust (ICAO LTO idle/taxi). Ground delay is counted with engines running, so "
-         "ground CO2 is an upper bound; delay absorbed at the gate burns no fuel. CO2 = "
+         "thrust (ICAO LTO idle/taxi). Cross-apron taxi and crossing time always burn "
+         "fuel. The departure runway queue is counted with engines running, an upper "
+         "bound: with TSAT/A-CDM most long delays are absorbed at the gate with engines "
+         f"off, so the table also gives the total if only {SIM.GROUND_ENGINES_ON_LOW:.0%} of "
+         "the queue is spent with engines running. CO2 = "
          f"{SIM.CO2_PER_KG_FUEL} kg per kg fuel. OpenAP has no turboprop model, so the "
          "ATR 42 uses the E145 as a proxy (overstates its fuel).")
-    table(["Scenario"] + [f"{CASE_NAME[c]} air / ground t CO2" for c in CASES],
-          [[label(s)] + [f"{co2(c, s, 'co2_air_t'):.1f} / {co2(c, s, 'co2_ground_t'):.1f}"
-                         for c in CASES] for s in ORDER])
+    table(["Scenario"] + [f"{CASE_NAME[c]} air / ground t CO2 (total at "
+                          f"{SIM.GROUND_ENGINES_ON_LOW:.0%})" for c in CASES],
+          [[label(s)] + [f"{co2(c, s, 'co2_air_t'):.1f} / {co2(c, s, 'co2_ground_t'):.1f} "
+                         f"({co2(c, s, 'co2_total_lo_t'):.0f})" for c in CASES] for s in ORDER])
     best_c = min(ORDER[1:], key=lambda s: co2(HIGH, s))
     para(f"Per day, deterministic, legacy wake, FCFS. In the FY2035 high case the current "
          f"AIP (S1) produces {co2(HIGH, S1):.0f} t CO2 from delay and the single runway "
          f"(S0) {co2(HIGH, S0):.0f} t; the lowest is {NAME[best_c]} at {co2(HIGH, best_c):.0f} t. "
-         "Most of the CO2 comes from departures queuing on the ground, because "
-         "arrival priority moves the delay to departures.")
+         "With the departure queue fully engines-on, ground delay is the larger share "
+         "in every scenario, because arrival priority moves the queue to departures. "
+         f"At {SIM.GROUND_ENGINES_ON_LOW:.0%} engines-on it stays larger in "
+         + f"{sum(1 for s in ORDER if co2(HIGH, s, 'co2_ground_lo_t') > co2(HIGH, s, 'co2_air_t'))}"
+         f" of {len(ORDER)} scenarios; in the others airborne holding is the larger "
+         "share. The ranking of scenarios by total CO2 is "
+         + ("the same at both settings" if
+            sorted(ORDER, key=lambda s: co2(HIGH, s)) == sorted(ORDER, key=lambda s: co2(HIGH, s, "co2_total_lo_t"))
+            else "different at the two settings, so it depends on gate holding")
+         + "; the absolute ground figure depends on how long aircraft are held at the gate.")
     figure("fig11_delay_co2.png", "Figure 12. CO2 from airborne holding and ground delay.")
 
 VER_PATH = os.path.join(BASE, "bluesky_verification.csv")
@@ -409,10 +444,21 @@ if os.path.isfile(VER_PATH):
          "this document use it.")
     clamp = sorted({x for r in VER for x in r.get("bs_speed_clamped", "").split(",") if x})
     if clamp:
+        cl_pairs = sum(int(r.get("bs_clamped_pairs") or 0) for r in VER)
+        cl_inf = sum(int(r.get("bs_infringements_clamped") or 0) for r in VER)
+        cl_m = [float(r["bs_min_margin_clamped_nm"]) for r in VER
+                if r.get("bs_min_margin_clamped_nm") not in (None, "", "nan")]
+        all_m = [float(r["bs_min_margin_nm"]) for r in VER
+                 if r.get("bs_min_margin_nm") not in (None, "", "nan")]
         para("Limitation: BlueSky's performance model will not fly some types as slowly as "
-             "their Vat (" + ", ".join(clamp) + "). Their timing is still exact because the "
-             "spawn time is measured in BlueSky, but their in-flight spacing in BlueSky is "
-             "slightly larger than in the runway model.", i=True)
+             "their Vat (" + ", ".join(clamp) + "). Their threshold timing is still exact "
+             "because the spawn time is measured in BlueSky, but in BlueSky they fly the "
+             "6 NM final faster than the runway model assumes, so pairs involving them are "
+             "the ones most likely to show an infringement. They are therefore reported "
+             f"separately: {cl_pairs} such pairs across all runs, {cl_inf} infringements, "
+             f"smallest margin over the applicable minimum "
+             f"{min(cl_m) if cl_m else float('nan'):.2f} NM (all pairs: "
+             f"{min(all_m) if all_m else float('nan'):.2f} NM).", i=True)
     figure("fig12_bluesky_verification.png", "Figure 13. Closed-loop BlueSky verification.")
 
 # ---------------------------------------------------------------------------
@@ -458,14 +504,17 @@ table(["Parameter", "Value", "Basis"],
        ["Dep–dep, same runway", f"{SIM.DEP_BASE_S} s", "Assumption (previous FUK model)"],
        ["Dep–dep, across CSPR", f"{SIM.CROSS_DEP_BASE_S} s", "ICAO WTG guidance reference value"],
        ["Arrival ≥ 2 NM out at departure roll", f"{SIM.ARR_AFTER_DEP_NM} NM", "Assumption"],
-       ["Crossing block / taxi penalty", f"{SIM.XING_BLOCK_S:.0f} s / {SIM.TAXI_PENALTY_S:.0f} s", "Assumption"],
+       ["Crossing block / cross-apron ground time (no wait)",
+        f"{SIM.XING_BLOCK_S:.0f} s / {SIM.TAXI_PENALTY_S:.0f} s incl. crossing", "Assumption"],
        ["7-group wake minima", "ICAO WTG matrices", "ICAO PANS-ATM / JCAB eWTS"],
        ["Readiness jitter sd (arr / dep)", f"{SIM.ARR_READY_SD_S:.0f} s / {SIM.DEP_READY_SD_S:.0f} s", "Assumption"],
        ["Go-around limit", f"{SIM.GA_LIMIT:.1%} of arrivals", "Japan criterion (Sekine et al., 2021)"],
        ["CPS max shift", f"k = {SIM.CPS_K}", "Balakrishnan & Chandran (2010)"],
        ["Common final approach (opening case)", f"{SIM.COMMON_PATH_NM:.0f} NM", "Assumption (Blumstein, 1959 model)"],
        ["Holding level / speed / mass", f"{SIM.HOLD_ALT_FT} ft / {SIM.HOLD_CAS_KT} kt / {SIM.LANDING_MASS_FRAC:.0%} MTOW", "Assumption"],
-       ["Ground fuel", f"{SIM.IDLE_THRUST_FRAC:.0%} thrust, engines on (upper bound)", "ICAO LTO idle; OpenAP"],
+       ["Ground fuel", f"{SIM.IDLE_THRUST_FRAC:.0%} thrust; departure queue engines-on "
+        f"{SIM.GROUND_ENGINES_ON_FRAC:.0%} (upper bound), sensitivity {SIM.GROUND_ENGINES_ON_LOW:.0%}",
+        "ICAO LTO idle; OpenAP; assumption"],
        ["Demand", "175k / 223k / 240k per year", "Fukuoka committee, 2025"]])
 
 # ---------------------------------------------------------------------------

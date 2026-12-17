@@ -239,8 +239,17 @@ XING_BLOCK_S = 40.0                                   # crossed runway blocked w
                                                       #   crosses (enter, cross 60 m, clear; assumption)
 TAXI_TO_XING_S = 30.0                                 # arrival: runway exit -> hold short of the
                                                       #   other runway (210 m apart; assumption)
-TAXI_AFTER_XING_S = 30.0                              # departure: crossing -> line-up point
-TAXI_PENALTY_S = 60.0                                 # extra taxi time for a cross-apron routing
+TAXI_AFTER_XING_S = 20.0                              # departure: crossing -> line-up point
+TAXI_PENALTY_S = 60.0                                 # extra ground time of a cross-apron routing
+                                                      #   with no wait, crossing INCLUDED. Same for
+                                                      #   arrivals and departures; any wait for a
+                                                      #   gap in the crossed runway is added on top.
+                                                      #   Both are logged in ground_extra_s.
+# Departure crossing timeline (no wait): reaches hold-short at
+#   ready + TAXI_PENALTY_S - XING_BLOCK_S - TAXI_AFTER_XING_S  (= ready + 0 s),
+# crosses for XING_BLOCK_S (40 s), taxis TAXI_AFTER_XING_S (20 s), and is at
+# the runway at ready + TAXI_PENALTY_S (60 s).
+assert TAXI_PENALTY_S >= XING_BLOCK_S + TAXI_AFTER_XING_S, "crossing must fit in the taxi penalty"
 
 # ============================================================================
 # 4. RUNWAY OCCUPANCY TIME (ROT)  (Tier 1 item 6, "Gap 2")
@@ -334,8 +343,12 @@ HOLD_ALT_FT = 8000                                    # holding level (assumptio
 HOLD_CAS_KT = 210                                     # holding speed (ICAO max below FL140 is 230 kt)
 LANDING_MASS_FRAC = 0.75                              # mass while holding, share of MTOW (assumption)
 IDLE_THRUST_FRAC = 0.07                               # ICAO LTO idle/taxi thrust setting
-GROUND_ENGINES_ON_FRAC = 1.0                          # share of departure delay spent with engines
-                                                      #   running (1.0 = upper bound; gate holds burn 0)
+GROUND_ENGINES_ON_FRAC = 1.0                          # share of departure QUEUE delay spent with
+                                                      #   engines running (1.0 = upper bound; delay
+                                                      #   absorbed at the gate via TSAT/A-CDM burns 0)
+GROUND_ENGINES_ON_LOW = 0.3                           # sensitivity value reported alongside
+                                                      #   (co2_ground_lo_t). Taxi/crossing time
+                                                      #   (ground_extra_s) is always engines-on.
 CO2_PER_KG_FUEL = 3.16                                # kg CO2 per kg jet fuel
 _FUEL_CACHE = {}
 
@@ -364,21 +377,24 @@ def fuel_rates(icao):
 
 def fuel_metrics(flights):
     """Fuel (kg) and CO2 (t) from airborne holding and ground delay, one day."""
-    air = ground = 0.0
+    air = taxi = queue = 0.0                          # kg: holding, routing taxi, dep queue (engines on)
     for f in flights:
         r = fuel_rates(f["icao_type"])
         if r is None:
             return {}
         hold, idle = r
+        taxi += f["ground_extra_s"] * idle                  # crossing wait + extra taxi (ARR and DEP)
         if f["movement"] == "ARR":
-            air += max(0.0, f["delay_s"]) * hold              # holding before the threshold
-            ground += f["ground_extra_s"] * idle              # crossing wait + extra taxi
+            air += max(0.0, f["delay_s"]) * hold            # holding before the threshold
         else:
-            ground += max(0.0, f["delay_s"]) * idle * GROUND_ENGINES_ON_FRAC
+            queue += max(0.0, f["delay_s"]) * idle          # runway queue, if engines run throughout
+    k = CO2_PER_KG_FUEL / 1000.0                            # kg fuel -> t CO2
+    ground = taxi + queue * GROUND_ENGINES_ON_FRAC
+    ground_lo = taxi + queue * GROUND_ENGINES_ON_LOW
     return {"fuel_air_kg": air, "fuel_ground_kg": ground,
-            "co2_air_t": air * CO2_PER_KG_FUEL / 1000.0,
-            "co2_ground_t": ground * CO2_PER_KG_FUEL / 1000.0,
-            "co2_total_t": (air + ground) * CO2_PER_KG_FUEL / 1000.0}
+            "co2_air_t": air * k, "co2_ground_t": ground * k,
+            "co2_total_t": (air + ground) * k,
+            "co2_ground_lo_t": ground_lo * k, "co2_total_lo_t": (air + ground_lo) * k}
 
 # ============================================================================
 # 5. DEMAND CASES  (Tier 1 item 5, "Gap 1")
@@ -746,26 +762,31 @@ def _sequence(flights, scenario, arrival_order=None):
     departures = sorted((f for f in flights if f["movement"] == "DEP"),
                         key=lambda f: (f["ready_sec"], f["flight_no"]))
     for f in departures:
+        hold_short = f["ready_sec"] + TAXI_PENALTY_S - XING_BLOCK_S - TAXI_AFTER_XING_S
+
         def plan(r, f=f):
             """(runway time, crossing time or None) for departing from r."""
             x = crosses(f, r, single)
             if x is None:
                 return rs.earliest("DEP", f, r, f["ready_sec"]), None
-            at_rwy = f["ready_sec"] + TAXI_PENALTY_S          # longer taxi route
-            tx = rs.earliest("XING", f, x, at_rwy - TAXI_AFTER_XING_S)
-            ready = max(at_rwy, tx + XING_BLOCK_S + TAXI_AFTER_XING_S)
-            return rs.earliest("DEP", f, r, ready), tx
+            tx = rs.earliest("XING", f, x, hold_short)
+            at_rwy = tx + XING_BLOCK_S + TAXI_AFTER_XING_S   # >= ready + TAXI_PENALTY_S
+            return rs.earliest("DEP", f, r, at_rwy), tx
         rwy, (t, tx) = choose(f, "DEP", plan)
+        at_rwy = f["ready_sec"]                           # ready at the runway, no crossing
         if tx is not None:
             x = crosses(f, rwy, single)
             # re-check the crossing slot against anything committed meanwhile
             tx = rs.earliest("XING", f, x, tx)
             rs.commit("XING", f, x, tx)
             f["xing_rwy"], f["xing_sec"] = x, tx
-            f["xing_wait_s"] = tx - (f["ready_sec"] + TAXI_PENALTY_S - TAXI_AFTER_XING_S)
-            t = rs.earliest("DEP", f, rwy, max(t, tx + XING_BLOCK_S + TAXI_AFTER_XING_S))
+            f["xing_wait_s"] = tx - hold_short
+            at_rwy = tx + XING_BLOCK_S + TAXI_AFTER_XING_S
+            f["ground_extra_s"] = at_rwy - f["ready_sec"]  # = TAXI_PENALTY_S + crossing wait
+            t = rs.earliest("DEP", f, rwy, max(t, at_rwy))
         rs.commit("DEP", f, rwy, t)
-        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - f["ready_sec"]
+        # delay_s = runway queue only (as for arrivals); routing cost is in ground_extra_s
+        f["runway"], f["actual_sec"], f["delay_s"] = rwy, t, t - at_rwy
     return rs
 
 
@@ -926,6 +947,7 @@ def collect_metrics(flights, rs, scenario, case):
         "crossings": len(xing),
         "avg_xing_wait": avg([f["xing_wait_s"] for f in xing]),
         "avg_arr_ground_extra": avg([f["ground_extra_s"] for f in arr]),
+        "avg_dep_ground_extra": avg([f["ground_extra_s"] for f in dep]),
         "curfew_total": len(late),
         "curfew_arr": sum(1 for f in late if f["movement"] == "ARR"),
         "curfew_dep": sum(1 for f in late if f["movement"] == "DEP"),
@@ -952,7 +974,7 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
     dep_all, arr_all, avg_dep, avg_arr = [], [], [], []
     ga = pairs = 0
     late, late_arr, late_rwy = [], [], []
-    co2_air, co2_ground = [], []
+    co2_air, co2_ground, co2_ground_lo = [], [], []
     for r in range(reps):
         draw_stochastic(flights, random.Random(MC_SEED + r))
         rs = sequence(flights, scenario, seq)
@@ -969,6 +991,7 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
         fm = fuel_metrics(flights)
         if fm:
             co2_air.append(fm["co2_air_t"]); co2_ground.append(fm["co2_ground_t"])
+            co2_ground_lo.append(fm["co2_ground_lo_t"])
     mean = lambda xs: sum(xs) / len(xs) if xs else float("nan")
     return {
         "mc_reps": reps,
@@ -979,6 +1002,7 @@ def run_monte_carlo(base, scenario, case, reps, seq="fcfs"):
         "divert_mean": mean(late_arr), "divert_prob": sum(1 for x in late_arr if x) / reps,
         "curfew_rwy_mean": mean(late_rwy), "curfew_rwy_prob": sum(1 for x in late_rwy if x) / reps,
         "mc_co2_air_t": mean(co2_air), "mc_co2_ground_t": mean(co2_ground),
+        "mc_co2_ground_lo_t": mean(co2_ground_lo),
     }
 
 
@@ -1014,7 +1038,11 @@ def report(m, flights):
     print(f"Runway crossings    : {m['crossings']} (avg wait {m['avg_xing_wait']:.0f} s)")
     if "co2_total_t" in m:
         print(f"Delay fuel / CO2    : airborne holding {m['fuel_air_kg']:.0f} kg, ground "
-              f"{m['fuel_ground_kg']:.0f} kg -> {m['co2_total_t']:.1f} t CO2 per day (OpenAP)")
+              f"{m['fuel_ground_kg']:.0f} kg -> {m['co2_total_t']:.1f} t CO2 per day (OpenAP; "
+              f"{m['co2_total_lo_t']:.1f} t if only {GROUND_ENGINES_ON_LOW:.0%} of the queue "
+              f"is engines-on)")
+    print(f"Cross-apron routing : avg extra ground time ARR {m['avg_arr_ground_extra']:.0f} s, "
+          f"DEP {m['avg_dep_ground_extra']:.0f} s per flight (taxi + crossing + wait)")
     print(f"Curfew breaches     : {m['curfew_total']} after 22:00 "
           f"(ARR {m['curfew_arr']}, DEP {m['curfew_dep']}); last movement {_scn_time(m['last_movement'])}")
     print(f"Peak DEMAND hour    : {m['peak_hr']:02d}:00 with {m['peak_cnt']} movements; "
@@ -1027,12 +1055,14 @@ def report(m, flights):
 # ============================================================================
 # 12. SATURATION CAPACITY  (validation against the official hourly values)
 # ============================================================================
-def saturation_capacity(scenario, base=None, rate_hr=90, hours=3):
+def saturation_capacity(scenario, base=None, rate_hr=90, hours=3, seq="fcfs"):
     """
     Maximum hourly throughput with the present fleet mix: arrivals and
     departures are released alternately at `rate_hr` movements/hour (far above
     capacity) for `hours`; the movements served in hour 2 (steady state) are
-    counted. Compare with 35/hr (pre-2019), 38/hr (2019) and 40/hr (2025).
+    counted. Compare with 35/hr (pre-2019), 38/hr (2019), 40/hr (2025) and the
+    MLIT 45/hr target. Uses the current WAKE_SCHEME and the given sequencing
+    (seq="cps" lets CPS reorder the saturated arrival stream).
     """
     pres = build_demand(base or read_csv(INPUT_CSV), "PRESENT")
     arrs = [f for f in pres if f["movement"] == "ARR"]
@@ -1044,7 +1074,7 @@ def saturation_capacity(scenario, base=None, rate_hr=90, hours=3):
         f["flight_no"] = f"SAT{i}"
         f["sched_sec"] = f["ready_sec"] = OP_START_S + int(i * 3600 / rate_hr)
         stream.append(f)
-    sequence(stream, scenario)
+    sequence(stream, scenario, seq)
     w0, w1 = OP_START_S + 3600, OP_START_S + 7200
     served = [f for f in stream if w0 <= f["actual_sec"] < w1]
     return (len(served), sum(1 for f in served if f["movement"] == "ARR"),
@@ -1242,7 +1272,10 @@ def verify_bluesky(flights, scn_path):
                         min_pair[(a, b)] = d
         los = [tuple(p) for p in traf.cd.lospairs_all]
     los_arr = [p for p in los if all(a in order for a in p)]
+    clamped = {t for t in types if BS_CAS_KT.get(t, 0) > TYPE_INFO[t][5] + 2}
     same, cross, infringe = [], [], []
+    margin_all, margin_clamped = [], []               # distance minus required minimum (NM)
+    infringe_clamped = 0
     for (a, b), d in min_pair.items():
         fa, fb = by_id[a], by_id[b]
         if fa["runway"] == fb["runway"]:
@@ -1252,8 +1285,13 @@ def verify_bluesky(flights, scn_path):
             if _is_wake_generator(fa):
                 req = max(req, _arr_sep_nm(fa, fb))
             cross.append(d)
+        is_cl = fa["icao_type"] in clamped or fb["icao_type"] in clamped
+        margin_all.append(d - req)
+        if is_cl:
+            margin_clamped.append(d - req)            # pairs with a type BlueSky flies too fast
         if d < req - BS_ZONE_MARGIN_NM:
             infringe.append((a, b, round(d, 2), req))
+            infringe_clamped += is_cl
     terr = [abs(t - by_id[a]["actual_sec"]) for a, (_, t) in closest_thr.items()]
     res = {
         "bs_arrivals": len(order), "bs_arrivals_flown": len(closest_thr),
@@ -1265,8 +1303,11 @@ def verify_bluesky(flights, scn_path):
         "bs_thr_time_mae_s": sum(terr) / len(terr) if terr else float("nan"),
         "bs_thr_time_max_s": max(terr) if terr else float("nan"),
         "bs_zone_nm": zone,
-        "bs_speed_clamped": ",".join(f"{t}:{BS_CAS_KT[t]:.0f}kt" for t in types
-                                     if BS_CAS_KT.get(t, 0) > TYPE_INFO[t][5] + 2),
+        "bs_speed_clamped": ",".join(f"{t}:{BS_CAS_KT[t]:.0f}kt" for t in sorted(clamped)),
+        "bs_min_margin_nm": min(margin_all) if margin_all else float("nan"),
+        "bs_clamped_pairs": len(margin_clamped),
+        "bs_min_margin_clamped_nm": min(margin_clamped) if margin_clamped else float("nan"),
+        "bs_infringements_clamped": infringe_clamped,
     }
     print(f"[BlueSky] arrivals {res['bs_arrivals_flown']}/{res['bs_arrivals']}, peak aircraft "
           f"{peak}, remaining {traf.ntraf}; LoS arrival pairs {len(los_arr)} (zone {zone:.2f} NM); "
@@ -1275,7 +1316,10 @@ def verify_bluesky(flights, scn_path):
           f"error mean {res['bs_thr_time_mae_s']:.1f} s, max {res['bs_thr_time_max_s']:.1f} s")
     if res["bs_speed_clamped"]:
         print(f"  BlueSky flies these types faster than Vat (performance-model minimum speed): "
-              f"{res['bs_speed_clamped']}")
+              f"{res['bs_speed_clamped']}; {res['bs_clamped_pairs']} pairs involve them, "
+              f"min margin {res['bs_min_margin_clamped_nm']:.2f} NM "
+              f"(all pairs {res['bs_min_margin_nm']:.2f} NM), "
+              f"infringements on them {infringe_clamped}")
     if infringe:
         print("  first infringements:", infringe[:5])
     return res
@@ -1314,23 +1358,29 @@ COMPARISON_FIELDS = [
     "avg_dep_delay_s", "avg_arr_hold_s", "p95_dep_delay_s", "p95_arr_hold_s",
     "max_dep_delay_s", "max_arr_hold_s", "peak_demand_hour", "peak_demand_count",
     "peak_served_count", "runway_load", "crossings", "avg_crossing_wait_s",
-    "avg_arr_ground_extra_s", "curfew_breaches", "curfew_arr", "curfew_dep",
+    "avg_arr_ground_extra_s", "avg_dep_ground_extra_s",
+    "curfew_breaches", "curfew_arr", "curfew_dep",
     "last_movement", "saturation_mvts_hr",
     "mc_reps", "mc_avg_dep_delay_s", "mc_avg_arr_hold_s", "mc_p95_dep_delay_s",
     "mc_p95_arr_hold_s", "go_around_prob", "curfew_mean", "curfew_prob",
     "divert_mean", "divert_prob", "curfew_rwy_mean", "curfew_rwy_prob",
     "fuel_air_kg", "fuel_ground_kg", "co2_air_t", "co2_ground_t", "co2_total_t",
-    "mc_co2_air_t", "mc_co2_ground_t",
+    "co2_ground_lo_t", "co2_total_lo_t",
+    "mc_co2_air_t", "mc_co2_ground_t", "mc_co2_ground_lo_t",
     "bs_arrivals", "bs_arrivals_flown", "bs_los_pairs_arr", "bs_min_same_nm",
     "bs_min_cross_nm", "bs_infringements", "bs_thr_time_mae_s", "bs_thr_time_max_s",
+    "bs_min_margin_nm", "bs_min_margin_clamped_nm", "bs_infringements_clamped",
     "requires_16R_equipped",
 ]
 _OPTIONAL_FMT = {                                      # optional columns -> format
     "fuel_air_kg": "{:.0f}", "fuel_ground_kg": "{:.0f}", "co2_air_t": "{:.2f}",
     "co2_ground_t": "{:.2f}", "co2_total_t": "{:.2f}", "mc_co2_air_t": "{:.2f}",
+    "co2_ground_lo_t": "{:.2f}", "co2_total_lo_t": "{:.2f}", "mc_co2_ground_lo_t": "{:.2f}",
     "mc_co2_ground_t": "{:.2f}", "bs_arrivals": "{}", "bs_arrivals_flown": "{}",
     "bs_los_pairs_arr": "{}", "bs_min_same_nm": "{:.2f}", "bs_min_cross_nm": "{:.2f}",
     "bs_infringements": "{}", "bs_thr_time_mae_s": "{:.1f}", "bs_thr_time_max_s": "{:.1f}",
+    "bs_min_margin_nm": "{:.2f}", "bs_min_margin_clamped_nm": "{:.2f}",
+    "bs_infringements_clamped": "{}",
 }
 
 
@@ -1346,6 +1396,7 @@ def comparison_row(m):
         "peak_served_count": m["peak_served"], "runway_load": m["load"],
         "crossings": m["crossings"], "avg_crossing_wait_s": round(m["avg_xing_wait"]),
         "avg_arr_ground_extra_s": round(m["avg_arr_ground_extra"]),
+        "avg_dep_ground_extra_s": round(m["avg_dep_ground_extra"]),
         "curfew_breaches": m["curfew_total"], "curfew_arr": m["curfew_arr"],
         "curfew_dep": m["curfew_dep"], "last_movement": _scn_time(m["last_movement"]),
         "saturation_mvts_hr": m.get("saturation", ""),
@@ -1425,7 +1476,7 @@ def run_one(scenario, case="PRESENT", do_bluesky=False, do_save=False, quiet=Fal
     rs = sequence(flights, scenario, seq)
     m = collect_metrics(flights, rs, scenario, case)
     m["seq"] = seq
-    m["saturation"] = saturation_capacity(scenario, base)[0]
+    m["saturation"] = saturation_capacity(scenario, base, seq=seq)[0]   # same wake + sequencing
     if mc:
         m.update(run_monte_carlo(base, scenario, case, mc, seq))
         draw_deterministic(flights)                    # files below = deterministic run
@@ -1480,7 +1531,7 @@ def main():
         WAKE_SCHEME = args.wake
         print(f"Saturation capacity (present fleet mix, wake {args.wake}, movements served in a saturated hour)")
         for sc in POLICIES:
-            tot, a, d = saturation_capacity(sc, base)
+            tot, a, d = saturation_capacity(sc, base, seq=args.seq)
             print(f"  {sc:<30} {tot:>3}/hr  (ARR {a}, DEP {d})")
         print("Official slot values: 35/hr pre-2019, 38/hr 2019, 40/hr 2025, 45/hr MLIT target")
         return
@@ -1488,7 +1539,9 @@ def main():
         fields = ["scenario", "case", "wake_scheme", "sequencing", "bs_arrivals",
                   "bs_arrivals_flown", "bs_los_pairs_arr", "bs_zone_nm", "bs_min_same_nm",
                   "bs_min_cross_nm", "bs_infringements", "bs_thr_time_mae_s",
-                  "bs_thr_time_max_s", "bs_peak_aircraft", "bs_remaining", "bs_speed_clamped"]
+                  "bs_thr_time_max_s", "bs_peak_aircraft", "bs_remaining", "bs_speed_clamped",
+                  "bs_min_margin_nm", "bs_clamped_pairs", "bs_min_margin_clamped_nm",
+                  "bs_infringements_clamped"]
         path = os.path.join(BASE_DIR, "bluesky_verification.csv")
         with open(path, "w", newline="", encoding="utf-8") as fh:
             w = csv.DictWriter(fh, fieldnames=fields)
