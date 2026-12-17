@@ -33,7 +33,7 @@ python -m pip install -r requirements.txt
 Copy-Item fukuoka_flights.csv ..\fukuoka_flights.csv -Force
 
 # 4. Simulation, then charts and documents (in this order)
-python fukuoka_bluesky_sim.py --all --all-cases
+python fukuoka_bluesky_sim.py --study --all-cases --mc 100
 python make_charts.py
 python src\make_findings_doc.py
 python src\make_presentation_doc.py
@@ -81,7 +81,17 @@ python fukuoka_bluesky_sim.py --case FY2035_HIGH             # demand: PRESENT (
 python fukuoka_bluesky_sim.py --all --all-cases              # every scenario, every demand case + comparison CSVs
 python fukuoka_bluesky_sim.py --saturation                   # max hourly throughput per scenario vs 35/38/40/45
 python fukuoka_bluesky_sim.py --rot-factor 1.25              # ROT sensitivity (+25%)
+python fukuoka_bluesky_sim.py --wake wtg                     # ICAO 7-group wake (JCAB eWTS) instead of legacy
+python fukuoka_bluesky_sim.py --seq cps --cps-k 2            # constrained position shifting for arrivals
+python fukuoka_bluesky_sim.py --mc 100                       # + 100 Monte Carlo replications
+python fukuoka_bluesky_sim.py --study --all-cases --mc 100   # full matrix (about 10 min) -> comparison_study_<case>.csv
 ```
+
+The study matrix is every scenario × {legacy, wtg} × {fcfs, cps} × demand
+case. Monte Carlo adds mean and P95 delay, ROT-limited go-around probability
+(Japan limit 0.5%), and 22:00 curfew risk (share of days with a breach, and
+arrivals after 22:00, which would have to divert). `make_charts.py` and
+`src/make_findings_doc.py` use the study files when they exist.
 
 ### Demand cases
 

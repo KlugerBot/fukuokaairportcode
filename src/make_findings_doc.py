@@ -278,6 +278,85 @@ para("S3A lets any flight use either runway but pays for every cross-apron use "
 figure("fig3_apron_cost_allday.png", "Figure 6. S3A versus S3B average departure delay.")
 
 # ---------------------------------------------------------------------------
+# 6b. TIER 2: WAKE SCHEME, SEQUENCING, STOCHASTIC RISK (needs --study output)
+# ---------------------------------------------------------------------------
+def load_study(case):
+    p = os.path.join(BASE, f"comparison_study_{case}.csv")
+    if not os.path.isfile(p):
+        return None
+    return {(r["scenario"], r["wake_scheme"], r["sequencing"]): r
+            for r in csv.DictReader(open(p, encoding="utf-8"))}
+
+
+ST = {c: load_study(c) for c in CASES}
+HAS_STUDY = all(ST.values())
+if HAS_STUDY:
+    def sv(c, s, w, q, k): return float(ST[c][(s, w, q)][k])
+    REPS = ST[P][(S1, "legacy", "fcfs")]["mc_reps"]
+
+    h1("6b. Wake Scheme, Sequencing and Stochastic Risk")
+    para(f"Each combination was replicated {REPS} times. Every replication samples "
+         "each flight's ROT (log-normal), its readiness versus schedule (sd "
+         f"{SIM.ARR_READY_SD_S:.0f} s arrivals, {SIM.DEP_READY_SD_S:.0f} s departures) "
+         f"and its threshold delivery error (pair sd {SIM.ARR_BUFFER_S:.0f} s). Delays "
+         "below are Monte Carlo means and pooled 95th percentiles.")
+
+    h2("Legacy ICAO vs ICAO 7-group (JCAB eWTS)")
+    table(["Scenario", "Legacy arr / dep (s)", "eWTS arr / dep (s)",
+           "Legacy GA %", "eWTS GA %"],
+          [[label(s),
+            f"{sv(HIGH, s, 'legacy', 'fcfs', 'mc_avg_arr_hold_s'):.0f} / {sv(HIGH, s, 'legacy', 'fcfs', 'mc_avg_dep_delay_s'):.0f}",
+            f"{sv(HIGH, s, 'wtg', 'fcfs', 'mc_avg_arr_hold_s'):.0f} / {sv(HIGH, s, 'wtg', 'fcfs', 'mc_avg_dep_delay_s'):.0f}",
+            f"{100 * sv(HIGH, s, 'legacy', 'fcfs', 'go_around_prob'):.2f}",
+            f"{100 * sv(HIGH, s, 'wtg', 'fcfs', 'go_around_prob'):.2f}"] for s in ORDER])
+    para("FY2035 high case, FCFS. The 7-group matrix lowers the spacing behind B-group "
+         "aircraft (B789, A333: 3 NM behind B instead of 4, 4 NM for a D follower "
+         "instead of 5). It also adds 1 NM for the ATR 42 (group G) behind a B738 or "
+         "A320. Arrival holding falls in every scenario, but the tighter spacing "
+         "raises the ROT-limited go-around probability, which is the effect Pérez "
+         "Maroto et al. (2026) describe: when separations shrink, ROT becomes the "
+         "binding constraint.")
+    figure("fig6_wake_scheme_FY2035_HIGH.png",
+           "Figure 7. Legacy versus 7-group wake separation, FY2035 high case.")
+
+    h2("Constrained position shifting (CPS)")
+    table(["Scenario", "FCFS arr (s)", "CPS arr (s)", "FCFS P95 arr (s)", "CPS P95 arr (s)"],
+          [[label(s), f"{sv(HIGH, s, 'legacy', 'fcfs', 'mc_avg_arr_hold_s'):.0f}",
+            f"{sv(HIGH, s, 'legacy', 'cps', 'mc_avg_arr_hold_s'):.0f}",
+            f"{sv(HIGH, s, 'legacy', 'fcfs', 'mc_p95_arr_hold_s'):.0f}",
+            f"{sv(HIGH, s, 'legacy', 'cps', 'mc_p95_arr_hold_s'):.0f}"] for s in ORDER])
+    para(f"FY2035 high case, legacy wake, maximum position shift k = {SIM.CPS_K}. CPS "
+         "reorders arrivals to reduce wake gaps (Balakrishnan & Chandran, 2010); the "
+         "reordered schedule is kept only when it lowers total arrival delay. "
+         "Departures are not reordered, so CPS mainly reduces arrival holding.")
+    figure("fig7_cps_vs_fcfs_FY2035_HIGH.png", "Figure 8. CPS versus FCFS, FY2035 high case.")
+
+    h2("95th-percentile delay and go-around risk")
+    table(["Scenario"] + [f"{CASE_NAME[c]} P95 dep / arr (s)" for c in CASES],
+          [[label(s)] + [f"{sv(c, s, 'legacy', 'fcfs', 'mc_p95_dep_delay_s'):.0f} / "
+                         f"{sv(c, s, 'legacy', 'fcfs', 'mc_p95_arr_hold_s'):.0f}" for c in CASES]
+           for s in ORDER])
+    over = [s for s in ORDER if sv(HIGH, s, "legacy", "fcfs", "go_around_prob") > SIM.GA_LIMIT]
+    para("Japan requires simultaneous runway occupancy below 0.5% of arrivals. In the "
+         "FY2035 high case with legacy wake, scenarios above that limit: "
+         + (", ".join(NAME[s] for s in over) if over else "none") + ". The single-runway-"
+         "arrival scenarios carry the risk because every arrival lands on 16L behind "
+         "another arrival.")
+    figure("fig8_p95_delay.png", "Figure 9. 95th-percentile delay by demand case.")
+    figure("fig9_go_around_risk.png", "Figure 10. ROT-limited go-around probability.")
+
+    h2("22:00 curfew risk")
+    table(["Scenario"] + [f"{CASE_NAME[c]}: days with breach / mean per day" for c in CASES],
+          [[label(s)] + [f"{100 * sv(c, s, 'legacy', 'fcfs', 'curfew_rwy_prob'):.0f}% / "
+                         f"{sv(c, s, 'legacy', 'fcfs', 'curfew_rwy_mean'):.1f}" for c in CASES]
+           for s in ORDER])
+    para("Runway-induced breaches only: the flight was ready before 22:00 and the runway "
+         "queue pushed it past the curfew. Flights scheduled close to 22:00 that are "
+         "themselves late are counted separately in the comparison CSV (curfew_prob, "
+         "divert_prob for arrivals, which would have to divert).")
+    figure("fig10_curfew_risk.png", "Figure 11. 22:00 curfew risk.")
+
+# ---------------------------------------------------------------------------
 # 7. KEY FINDINGS
 # ---------------------------------------------------------------------------
 h1("7. Key Findings")
@@ -294,6 +373,17 @@ para("4. Policies that route many flights to the far-side runway (S4, S5) pay fo
      "it in crossings and departure delay: " + ", ".join(
          f"{NAME[s]} {D[HIGH][s]['crossings']} crossings, {mn(dep(HIGH, s))} min avg dep"
          for s in (S4, S5)) + " in the high case.")
+if HAS_STUDY:
+    a_l = sv(HIGH, S1, "legacy", "fcfs", "mc_avg_arr_hold_s")
+    a_w = sv(HIGH, S1, "wtg", "fcfs", "mc_avg_arr_hold_s")
+    a_2 = sv(HIGH, S2, "legacy", "fcfs", "mc_avg_arr_hold_s")
+    g_w = 100 * sv(HIGH, S1, "wtg", "fcfs", "go_around_prob")
+    g_2 = 100 * sv(HIGH, S2, "legacy", "fcfs", "go_around_prob")
+    para(f"5. Procedural vs infrastructure: with today's runway use (S1), eWTS cuts "
+         f"high-case arrival holding from {a_l:.0f} s to {a_w:.0f} s but raises the "
+         f"go-around probability to {g_w:.2f}%. Equipping 16R (S2, legacy wake) gives "
+         f"{a_2:.0f} s with {g_2:.2f}%, because arrivals alternate between runways and "
+         "the same-runway gap stays long.")
 
 # ---------------------------------------------------------------------------
 # 8. ASSUMPTIONS
@@ -310,6 +400,10 @@ table(["Parameter", "Value", "Basis"],
        ["Dep–dep, across CSPR", f"{SIM.CROSS_DEP_BASE_S} s", "ICAO WTG guidance reference value"],
        ["Arrival ≥ 2 NM out at departure roll", f"{SIM.ARR_AFTER_DEP_NM} NM", "Assumption"],
        ["Crossing block / taxi penalty", f"{SIM.XING_BLOCK_S:.0f} s / {SIM.TAXI_PENALTY_S:.0f} s", "Assumption"],
+       ["7-group wake minima", "ICAO WTG matrices", "ICAO PANS-ATM / JCAB eWTS"],
+       ["Readiness jitter sd (arr / dep)", f"{SIM.ARR_READY_SD_S:.0f} s / {SIM.DEP_READY_SD_S:.0f} s", "Assumption"],
+       ["Go-around limit", f"{SIM.GA_LIMIT:.1%} of arrivals", "Japan criterion (Sekine et al., 2021)"],
+       ["CPS max shift", f"k = {SIM.CPS_K}", "Balakrishnan & Chandran (2010)"],
        ["Demand", "175k / 223k / 240k per year", "Fukuoka committee, 2025"]])
 
 # ---------------------------------------------------------------------------
@@ -329,6 +423,12 @@ for ref in [
     "Evaluating the Impact of Lower Arrival Aircraft Separation on Available Airspace "
     "and Runway Capacity at Tokyo International Airport. Aerospace, 8(6), 165.",
     "EUROCONTROL Aircraft Performance Database (contentzone.eurocontrol.int/aircraftperformance).",
+    "ICAO (2023). ICAO Wake Turbulence Groups. APAC eWTS Webinar, 27 June 2023 "
+    "(7-group distance and time minima, PANS-ATM since November 2020).",
+    "JCAB (2023). eWTS Implementation in Japan. APAC eWTS Webinar; and ICAO ATM/SG/10 "
+    "WP/25 (2022), Enhanced Wake Turbulence Separation in Japan.",
+    "Balakrishnan, H. & Chandran, B. G. (2010). Algorithms for Scheduling Runway "
+    "Operations Under Constrained Position Shifting. Operations Research, 58(6), 1650–1665.",
     "福岡空港機能向上等検討委員会 (2025-11-11), material as presented to the Fukuoka City "
     "Council special committee, 2026-01-28 (FY2035 demand 22.3 / 24.0 万回).",
     "MLIT, 福岡空港の機能向上に係る技術的検討委員会 (2026), mlit.go.jp/koku/koku_tk5_000201.html.",

@@ -330,6 +330,130 @@ def fig_saturation():
 
 
 # --------------------------------------------------------------------------
+# Tier 2 figures - read comparison_study_<case>.csv (python fukuoka_bluesky_sim.py --study ...)
+# --------------------------------------------------------------------------
+def load_study(case):
+    """{(scenario, wake, seq): row} or None if the study file is missing."""
+    path = os.path.join(BASE_DIR, f"comparison_study_{case}.csv")
+    if not os.path.isfile(path):
+        return None
+    with open(path, newline="", encoding="utf-8") as fh:
+        return {(r["scenario"], r["wake_scheme"], r["sequencing"]): r for r in csv.DictReader(fh)}
+
+
+def _num(r, k):
+    return float(r[k]) if r.get(k) not in (None, "") else float("nan")
+
+
+def _bars(ax, groups, series, colors, labels, fmt="{:.0f}"):
+    """Grouped bars: series = list of value lists (one per series)."""
+    n = len(series); w = 0.8 / n
+    for i, (vals, c, lbl) in enumerate(zip(series, colors, labels)):
+        xs = [g + (i - (n - 1) / 2) * w for g in range(len(groups))]
+        bars = ax.bar(xs, vals, w, color=c, label=lbl)
+        for b in bars:
+            ax.annotate(fmt.format(b.get_height()), (b.get_x() + b.get_width() / 2, b.get_height()),
+                        ha="center", va="bottom", fontsize=6)
+    ax.set_xticks(range(len(groups)))
+    ax.set_xticklabels([SHORT[s] for s in groups], fontsize=7)
+    ax.grid(axis="y", alpha=0.3)
+
+
+def fig_wake_scheme(case="FY2035_HIGH"):
+    st = load_study(case)
+    if not st:
+        return None
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    for ax, key, ttl in ((axes[0], "mc_avg_arr_hold_s", "Average arrival holding (s)"),
+                         (axes[1], "mc_avg_dep_delay_s", "Average departure delay (s)")):
+        _bars(ax, ORDER, [[_num(st[(s, w, "fcfs")], key) for s in ORDER] for w in ("legacy", "wtg")],
+              ["#8893a8", "#2c6fbb"], ["Legacy ICAO (3 classes)", "ICAO WTG / JCAB eWTS (7 groups)"])
+        ax.set_title(ttl, fontsize=10)
+    axes[0].legend(fontsize=8)
+    fig.suptitle(f"Legacy ICAO vs 7-group wake separation (eWTS) — {case}, Monte Carlo means, FCFS")
+    out = os.path.join(FIG_DIR, f"fig6_wake_scheme_{case}.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def fig_cps(case="FY2035_HIGH"):
+    st = load_study(case)
+    if not st:
+        return None
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    for ax, w in zip(axes, ("legacy", "wtg")):
+        _bars(ax, ORDER, [[_num(st[(s, w, q)], "mc_avg_arr_hold_s") for s in ORDER]
+                          for q in ("fcfs", "cps")],
+              ["#e2862f", "#4a9e5c"], ["FCFS", "CPS (dynamic programming)"])
+        ax.set_title(f"Average arrival holding (s), {w} wake", fontsize=10)
+    axes[0].legend(fontsize=8)
+    fig.suptitle(f"Constrained position shifting vs first-come-first-served — {case}, Monte Carlo means")
+    out = os.path.join(FIG_DIR, f"fig7_cps_vs_fcfs_{case}.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def fig_p95():
+    studies = {c: load_study(c) for c in CASES}
+    if not all(studies.values()):
+        return None
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    colors = ["#8893a8", "#2c6fbb", "#b4443c"]
+    for ax, key, ttl in ((axes[0], "mc_p95_dep_delay_s", "95th-percentile departure delay (s)"),
+                         (axes[1], "mc_p95_arr_hold_s", "95th-percentile arrival holding (s)")):
+        _bars(ax, ORDER, [[_num(studies[c][(s, "legacy", "fcfs")], key) for s in ORDER] for c in CASES],
+              colors, [CASE_LABEL[c].replace("\n", " ") for c in CASES])
+        ax.set_title(ttl, fontsize=10)
+    axes[0].legend(fontsize=8)
+    fig.suptitle("95th-percentile delay by demand case (Monte Carlo, legacy wake, FCFS)")
+    out = os.path.join(FIG_DIR, "fig8_p95_delay.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def fig_go_around():
+    studies = {c: load_study(c) for c in CASES}
+    if not all(studies.values()):
+        return None
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6), sharey=True)
+    colors = ["#8893a8", "#2c6fbb", "#b4443c"]
+    for ax, w in zip(axes, ("legacy", "wtg")):
+        _bars(ax, ORDER, [[100 * _num(studies[c][(s, w, "fcfs")], "go_around_prob") for s in ORDER]
+                          for c in CASES],
+              colors, [CASE_LABEL[c].replace("\n", " ") for c in CASES], fmt="{:.2f}")
+        ax.axhline(0.5, ls="--", color="#b4443c", lw=1.2, label="Japan limit 0.5%")
+        ax.set_title(f"ROT-limited go-around probability (%), {w} wake", fontsize=10)
+    axes[0].legend(fontsize=8)
+    fig.suptitle("Probability that an arrival reaches the threshold before the previous arrival "
+                 "has vacated (Monte Carlo, FCFS)")
+    out = os.path.join(FIG_DIR, "fig9_go_around_risk.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.94]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+def fig_curfew():
+    studies = {c: load_study(c) for c in CASES}
+    if not all(studies.values()):
+        return None
+    fig, axes = plt.subplots(1, 2, figsize=(15, 6))
+    colors = ["#8893a8", "#2c6fbb", "#b4443c"]
+    _bars(axes[0], ORDER, [[100 * _num(studies[c][(s, "legacy", "fcfs")], "curfew_rwy_prob")
+                            for s in ORDER] for c in CASES],
+          colors, [CASE_LABEL[c].replace("\n", " ") for c in CASES])
+    axes[0].set_title("Days with a runway-induced curfew breach (%)\n(ready before 22:00, served after)",
+                      fontsize=10)
+    _bars(axes[1], ORDER, [[_num(studies[c][(s, "legacy", "fcfs")], "curfew_rwy_mean")
+                            for s in ORDER] for c in CASES],
+          colors, [CASE_LABEL[c].replace("\n", " ") for c in CASES], fmt="{:.1f}")
+    axes[1].set_title("Runway-induced movements after 22:00 per day (mean)", fontsize=10)
+    axes[0].legend(fontsize=8)
+    fig.suptitle("22:00 curfew risk (Monte Carlo, legacy wake, FCFS)")
+    out = os.path.join(FIG_DIR, "fig10_curfew_risk.png")
+    fig.tight_layout(rect=[0, 0, 1, 0.92]); fig.savefig(out, dpi=200); plt.close(fig)
+    return out
+
+
+# --------------------------------------------------------------------------
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--hourly-cases", nargs="*", default=CASES, choices=CASES,
@@ -353,9 +477,10 @@ def main():
         grid = fig_hourly_grid(case)
         if grid:
             print("  wrote", os.path.basename(grid))
-    fn = fig_saturation()
-    if fn:
-        print("  wrote", os.path.basename(fn))
+    for fn in (fig_saturation(), fig_wake_scheme(), fig_cps(), fig_p95(),
+               fig_go_around(), fig_curfew()):
+        if fn:
+            print("  wrote", os.path.basename(fn))
     print("Done.")
 
 

@@ -194,6 +194,8 @@ study models runway 16 only.
 - Runway crossings at close parallels are a recognised eWTS hazard in Japan
   (RJOO arrivals on RWY B crossing RWY A): JCAB, "eWTS Implementation in
   Japan", ICAO APAC eWTS webinar, 27 Jun 2023.
+- Readiness jitter (sd 300 s arrivals, 180 s departures) in the Monte Carlo
+  runs is a modelling assumption.
 - Crossing block time (40 s), taxi penalty (60 s), the 2 NM arrival
   release rule and the 90 s same-runway departure interval are modelling
   assumptions, listed as such in the findings document.
@@ -203,3 +205,31 @@ study models runway 16 only.
 Tee, Y. Y. and Zhong, Z. W. (2018). "Modelling and simulation studies of the
 runway capacity of Changi Airport." *The Aeronautical Journal*, 122(1253),
 1022-1037. doi:10.1017/aer.2018.48
+
+## 7. Tier 2 sources: wake groups, sequencing, stochastic risk
+
+- **ICAO 7-group wake turbulence groups (WTG)**, PANS-ATM (Doc 4444) since
+  5 Nov 2020. Group definitions (MTOM, wing span), distance-based arrival
+  minima and time-based departure minima: ICAO, "ICAO Wake Turbulence Groups",
+  APAC eWTS Webinar, 27 Jun 2023,
+  icao.int/sites/default/files/APAC/Meetings/2023/2023%20RECAT%20Webinar/5-Presentations/1.ICAO-Wake-Turbulence-Groups.pdf
+
+  | Leader | Follower: minimum (NM) | Departure (s) |
+  |---|---|---|
+  | A | B 4, C 5, D 5, E 6, F 6, G 8 | B 100, C 120, D 140, E 160, F 160, G 180 |
+  | B | B 3, C 4, D 4, E 5, F 5, G 7 | D 100, E 120, F 120, G 140 |
+  | C | D 3, E 3.5, F 3.5, G 6 | D 80, E 100, F 100, G 120 |
+  | D | G 4 | G 120 |
+  | E | G 4 | G 100 |
+
+  Pairs not listed have no wake minimum (MRS 3 NM on approach).
+- **Japan eWTS**: trial from 26 Mar 2020 and operation from 4 Nov 2020 at
+  RJTT and RJAA; RJBB/RJOO targeted for end of March 2025. JCAB, "eWTS
+  Implementation in Japan", APAC eWTS Webinar 2023; ICAO ATM/SG/10 WP/25 (2022).
+- **Type groups used** (from APD MTOM/span): B789, A333 = B; B763 = C;
+  B738, A320 = D; E170, CRJ7 = F; AT45/AT46 (MTOM 18,600 kg) = G.
+- **Constrained position shifting**: Balakrishnan, H. & Chandran, B. G.
+  (2010), *Operations Research* 58(6), 1650–1665. Implemented as a dynamic
+  program over positions with a maximum shift k (default 2).
+- **Japan go-around criterion** (simultaneous runway occupancy < 0.5% of
+  arrivals) and IAT sigma: Sekine et al. (2021), sections 2.2–2.3.

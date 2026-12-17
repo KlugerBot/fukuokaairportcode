@@ -390,7 +390,28 @@ bullet("Movements completed within the peak hour (throughput) and saturation "
 bullet("Average and 95th-percentile runway departure delay.")
 bullet("Average and 95th-percentile arrival holding.")
 bullet("Per-runway movement load and number of runway crossings.")
-bullet("Movements pushed past the 22:00 curfew.")
+bullet("Movements pushed past the 22:00 curfew: deterministic count, share of "
+       "Monte Carlo days with a runway-induced breach, and arrivals after 22:00 "
+       "(diversion candidates).")
+bullet("ROT-limited go-around probability, against Japan's 0.5% limit.")
+
+h2("6.7 Research extensions")
+para("Three extensions go beyond the Changi method:")
+bullet("Wake scheme: the legacy ICAO 3-class matrix is compared with the ICAO "
+       "7-group wake turbulence groups (WTG), which JCAB has used as eWTS at "
+       "Haneda and Narita since November 2020. Groups are assigned from MTOM and "
+       "wing span (B789/A333 = B, B763 = C, B738/A320 = D, E170/CRJ7 = F, ATR 42 = G). "
+       "This tests whether a procedural change can rival equipping 16R.")
+bullet("Monte Carlo: each replication samples every flight's ROT from its "
+       "log-normal distribution, its readiness versus schedule, and its threshold "
+       "delivery error (pair sd 18 s, Sekine et al. 2021). Results are mean and "
+       "95th-percentile delay, curfew risk and the probability that an arrival "
+       "reaches the threshold before the previous arrival has vacated.")
+bullet("Sequencing: first-come-first-served is compared with constrained position "
+       "shifting (CPS, maximum shift k = 2), solved by dynamic programming over "
+       "positions following Balakrishnan & Chandran (2010). The CPS order is "
+       "re-timed by the same runway engine, so all close-parallel constraints "
+       "still hold, and FCFS is kept whenever it is better.")
 
 # ===========================================================================
 # 7. REFERENCES
@@ -456,6 +477,13 @@ numbered("FAA Order JO 7110.308D, Simultaneous Dependent Approaches to Closely "
          "Spaced Parallel Runways (2022).")
 numbered("EUROCONTROL Aircraft Performance Database — Vat, V2, take-off "
          "distance, MTOW, wing span and RECAT-EU group per type.")
+numbered("ICAO (2023). ICAO Wake Turbulence Groups (WTG). APAC eWTS Webinar, "
+         "27 June 2023 — 7-group distance (arrival) and time (departure) minima.")
+numbered("JCAB (2023). eWTS Implementation in Japan. APAC eWTS Webinar; ICAO "
+         "ATM/SG/10 WP/25 (2022), Enhanced Wake Turbulence Separation in Japan.")
+numbered("Balakrishnan, H. & Chandran, B. G. (2010). Algorithms for Scheduling "
+         "Runway Operations Under Constrained Position Shifting. Operations "
+         "Research, 58(6), 1650–1665.")
 numbered("Fukuoka Airport PI Report, Steps 1–2 "
          "(福岡空港の総合的な調査 パブリック・インボルブメント) — "
          "representative 32/hr runway processing capacity and peak-hour "
