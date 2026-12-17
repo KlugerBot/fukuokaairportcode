@@ -1020,7 +1020,8 @@ def report(m, flights):
     print("=" * 66)
     # headline KPI: the 22:00 curfew (Tier 2)
     print(f"CURFEW (22:00)      : {m['curfew_total']} movements after 22:00 "
-          f"(ARR {m['curfew_arr']} = diversion candidates)")
+          f"(ARR {m['curfew_arr']} = diversion candidates, DEP {m['curfew_dep']}); "
+          f"last movement {_scn_time(m['last_movement'])}")
     if "mc_reps" in m:
         print(f"  Monte Carlo x{m['mc_reps']}: P(any breach) {m['curfew_prob']:.0%}, "
               f"mean {m['curfew_mean']:.1f}/day; P(any diversion) {m['divert_prob']:.0%}, "
@@ -1043,8 +1044,6 @@ def report(m, flights):
               f"is engines-on)")
     print(f"Cross-apron routing : avg extra ground time ARR {m['avg_arr_ground_extra']:.0f} s, "
           f"DEP {m['avg_dep_ground_extra']:.0f} s per flight (taxi + crossing + wait)")
-    print(f"Curfew breaches     : {m['curfew_total']} after 22:00 "
-          f"(ARR {m['curfew_arr']}, DEP {m['curfew_dep']}); last movement {_scn_time(m['last_movement'])}")
     print(f"Peak DEMAND hour    : {m['peak_hr']:02d}:00 with {m['peak_cnt']} movements; "
           f"busiest served hour {m['peak_served']}")
     demand, served = hourly(flights)
@@ -1529,7 +1528,8 @@ def main():
     cases = CASES if args.all_cases else [args.case]
     if args.saturation:
         WAKE_SCHEME = args.wake
-        print(f"Saturation capacity (present fleet mix, wake {args.wake}, movements served in a saturated hour)")
+        print(f"Saturation capacity (present fleet mix, wake {args.wake}, seq {args.seq}, "
+              f"movements served in a saturated hour)")
         for sc in POLICIES:
             tot, a, d = saturation_capacity(sc, base, seq=args.seq)
             print(f"  {sc:<30} {tot:>3}/hr  (ARR {a}, DEP {d})")
