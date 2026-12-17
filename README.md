@@ -127,7 +127,9 @@ a fixed seed, so runs are reproducible.
   1.5 NM arrival diagonal, wake minima behind a Heavy on either runway, a
   60 s departure–departure interval, and no simultaneous landing and take-off.
 - Runway crossings: a domestic flight on 16R or an international flight on 16L
-  crosses the other runway (40 s block, 60 s extra taxi).
+  crosses the other runway (40 s block; 60 s extra ground time with no wait,
+  crossing included, for arrivals and departures alike, logged as
+  `ground_extra_s`; `delay_s` is the runway queue only).
 - Arrival priority: departures fill the gaps in the arrival stream.
 - Per-type data (`icao_type` column): wake class, approach speed, take-off
   distance and V2 from the EUROCONTROL Aircraft Performance Database; arrival
