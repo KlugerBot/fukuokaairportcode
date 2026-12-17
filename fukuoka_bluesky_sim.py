@@ -14,8 +14,20 @@ HOW TO RUN (VSCode):
         python fukuoka_bluesky_sim.py --all           # every scenario, present demand
         python fukuoka_bluesky_sim.py --all --all-cases           # + FY2035 Mid/High
         python fukuoka_bluesky_sim.py --saturation    # max hourly throughput per scenario
-        python fukuoka_bluesky_sim.py --bluesky       # also run headless BlueSky
         python fukuoka_bluesky_sim.py --save          # also write results CSV
+        python fukuoka_bluesky_sim.py --wake wtg      # ICAO 7-group wake (JCAB eWTS)
+        python fukuoka_bluesky_sim.py --seq cps       # constrained position shifting
+        python fukuoka_bluesky_sim.py --mc 100        # + Monte Carlo replications
+        python fukuoka_bluesky_sim.py --study --all-cases --mc 100   # full matrix
+        python fukuoka_bluesky_sim.py --bluesky       # closed-loop BlueSky check
+        python fukuoka_bluesky_sim.py --verify-optimized             # all eWTS+CPS runs
+
+TIER 2 adds the ICAO 7-group wake matrix, Monte Carlo (ROT, readiness and
+delivery error) with P95 delay, ROT-limited go-around probability and curfew
+risk, and CPS arrival sequencing (Balakrishnan & Chandran 2010).
+TIER 3 adds OpenAP fuel/CO2 from delay and a closed-loop BlueSky check
+(arrivals timed to cross the threshold on schedule, ASAS loss-of-separation
+count, per-pair distance check).
 
 WHAT THE MODEL DOES (Tier 1)
   1. Runway time vs runway occupancy are tracked SEPARATELY. Each movement has
@@ -34,12 +46,13 @@ WHAT THE MODEL DOES (Tier 1)
         DEP-DEP  wake minimum behind a Heavy (single-runway rule), otherwise a
                  60 s reference interval (ICAO WTG guidance uses 60 s where no
                  minimum is defined).
-        ARR-DEP  a departure on the other runway may roll once the arrival has
-                 touched down; behind a landing Heavy the departure wake time
-                 applies (lateral wake drift across 210 m).
+        ARR-DEP  no simultaneous landing and take-off at FUK (MLIT/Fukuoka
+                 committee material): a departure on the other runway rolls
+                 only after the arrival has vacated; behind a landing Heavy
+                 the departure wake time applies (wake drift across 210 m).
         DEP-ARR  the arrival on the other runway must still be >= 2 NM out
-                 when the departure starts its roll (no simultaneous landing
-                 and take-off at FUK; see MLIT/Fukuoka committee material).
+                 when the departure starts its roll, and the departure must
+                 be airborne before the arrival crosses the threshold.
   3. Active-runway crossings. The domestic apron is EAST of 16L and the
      international apron is WEST of 16R. A domestic flight using 16R, or an
      international flight using 16L, must cross the other runway. Each
