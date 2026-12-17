@@ -138,12 +138,18 @@ table(
     [
         ["Current (pre-expansion)", "164,000 /yr", "~35 /hr"],
         ["After parallel-taxiway doubling", "176,000 /yr", "38 /hr"],
-        ["After 2nd runway", "188,000 /yr", "40 /hr"],
+        ["After 2nd runway (current slot limit)", "188,000 /yr", "40 /hr"],
+        ["Advanced approach procedures (MLIT target)", "211,000–240,000 /yr", "45 /hr"],
         ["PI-report representative value", "145,000 /yr", "32 /hr"],
     ],
 )
-para("These are the yardsticks against which our simulated throughput will be "
-     "sanity-checked.")
+para("The 45/hr target comes from the runway-expansion environmental assessment "
+     "and was requested for early realisation by the Fukuoka Airport Function "
+     "Improvement Committee on 11 November 2025; MLIT set up a technical review "
+     "committee in September 2026. The committee's FY2035 demand forecast is "
+     "223,000 (mid) and 240,000 (high) movements per year, and summer 2025 slot "
+     "requests exceeded 40/hr by a wide margin in some hours. These are the "
+     "yardsticks against which our simulated throughput is checked.")
 
 # ===========================================================================
 # 2. OPERATIONAL PROCEDURES
@@ -274,11 +280,12 @@ para("Excluded by design (geometry/regulation): the independent-runway "
      "scenarios 2d/2e, because 210.6 m is far below the 4,300 ft required for "
      "independent simultaneous parallel approaches (AIM 5-4-15).", italic=True)
 
-para("Each scenario is run at three traffic levels: PRESENT (December 2026 "
-     "schedule) and two FUTURE-GROWTH years (2030 and 2035), which raise both "
-     "the movement count and the Medium-aircraft share, mirroring Changi’s +5% "
-     "medium assumption and anchored to Fukuoka’s official Kyushu Regional "
-     "Development Bureau 2030/2035 demand forecasts.")
+para("Each scenario is run at three demand cases: PRESENT (December 2026 "
+     "schedule, 480 movements/day, about 175,000/yr), FY2035 MID (223,000/yr) "
+     "and FY2035 HIGH (240,000/yr), the 2025 forecasts of the Fukuoka Airport "
+     "Function Improvement Committee. Extra flights are drawn by stratified "
+     "sampling (hour × movement × sector), so each hour keeps its own fleet mix "
+     "and the daily shape is preserved.")
 
 para("Logic of the result: FUK cannot use independent simultaneous parallel "
      "arrivals (210.6 m ≪ 4,300 ft), but it CAN use dependent STAGGERED "
@@ -317,12 +324,14 @@ para("The December 2026 Fukuoka timetable (2026/12/01–31, as of 2026/11/26; "
      "its FUK arrival time.")
 
 h2("6.3 Aircraft types and wake categories")
-para("The timetable lists no aircraft types, so types are assigned by a "
-     "documented fleet-based heuristic grounded in published fleet facts "
-     "(e.g. ANA/JAL fly widebody 777/787/A350 on the Haneda trunk; Skymark/"
-     "StarFlyer/Peach/Jetstar/Spring are all narrowbody; FDA/IBEX fly regional "
-     "jets). Narrow-body = MEDIUM; wide-body = HEAVY. FUK December 2026 has no "
-     "A380 (SUPER) and no scheduled LIGHT traffic. The resulting mix is about "
+para("The timetable lists no aircraft types, so an ICAO type designator is "
+     "assigned to every flight by documented rules grounded in published fleet "
+     "facts (e.g. ANA/JAL widebodies on the Haneda trunk; Skymark/StarFlyer/"
+     "Peach/Jetstar/Spring all narrowbody; FDA/IBEX/ORC regional types). The "
+     "type is stored in the flight file (icao_type column), and the simulation "
+     "looks up each type's legacy wake category, approach speed (Vat), take-off "
+     "distance, V2 and RECAT-EU group from the EUROCONTROL Aircraft Performance "
+     "Database. The types are inferred, not observed. The resulting mix is about "
      f"{100 - _HEAVY_PCT}% Medium / {_HEAVY_PCT}% Heavy.")
 
 h2("6.4 Separation rules")
@@ -350,25 +359,38 @@ para("No wake-specific minimum applies between Medium pairs beyond the baseline 
      "currently equipped, 16R has Nil approach lighting and takes departures "
      "only (scenario S1); the dependent-staggered arrival scenarios are "
      "‘16R-equipped’ counterfactuals.")
+para("Because the runways are closer than 760 m, every pair type is coupled "
+     "across them, not only arrival pairs:")
+bullet("Arrival–arrival: 1.5 NM diagonal, and the full in-trail wake minimum "
+       "behind a Heavy on either runway (close parallels count as one runway "
+       "for wake).")
+bullet("Departure–departure: the departure wake minimum behind a Heavy, "
+       "otherwise 60 s.")
+bullet("Arrival–departure: no simultaneous landing and take-off (MLIT / Fukuoka "
+       "committee). A departure rolls only after the arrival has vacated, and "
+       "the next arrival must still be at least 2 NM out when a departure starts "
+       "its roll.")
+para("Separations are measured threshold to threshold. The leader's runway "
+     "occupancy time (ROT) is a constraint inside each gap, not an addition to "
+     "it. Arrival ROT follows the log-normal distributions measured from ADS-B "
+     "data by RECAT-EU group (Pérez Maroto et al., 2026); departure occupancy is "
+     "derived from the APD take-off distance and V2.")
 
-h2("6.5 Scenario build order")
-numbered("Phase A — Data layer (flight dataset, aircraft/wake classifier, "
-         "combined CSV). [complete]")
-numbered("Phase B — Core BlueSky engine + ONLY S1 (SEGREGATED). Run, then "
-         "sanity-check against the 35–40/hr benchmark. Review gate.")
-numbered("Phase C — Extend the engine to all scenarios (S0, S1, S2, S3A, S3B, "
-         "S4, S5); add the dependent-staggered arrival model (1.5 NM diagonal, "
-         "AIM 5-4-14(e)) and the 2030/2035 growth years.")
-numbered("Phase D — Analysis: peak-hour throughput achieved vs scheduled, "
-         "average departure delay, average arrival holding, per-runway load; "
-         "present vs future; before vs after.")
-numbered("Phase E — Deliver via feature branch + pull request.")
+h2("6.5 Runway crossings and arrival priority")
+para("The domestic apron lies east of 16L and the international apron west of "
+     "16R. A domestic flight using 16R, or an international flight using 16L, "
+     "crosses the other runway. Each crossing blocks the crossed runway for 40 s "
+     "and adds 60 s of taxi time. Arrivals are sequenced first (they cannot hold "
+     "on the ground); runway crossings and departures are then fitted into the "
+     "gaps without moving any arrival.")
 
-h2("6.6 Metrics (mirroring Changi Tables 3, Figs 5–6)")
-bullet("Movements completed within the peak hour (throughput).")
-bullet("Average runway departure delay.")
-bullet("Average arrival holding duration.")
-bullet("Per-runway movement load.")
+h2("6.6 Metrics (mirroring Changi Tables 3, Figs 5–6, extended)")
+bullet("Movements completed within the peak hour (throughput) and saturation "
+       "capacity, checked against the official 35/38/40/45 per hour values.")
+bullet("Average and 95th-percentile runway departure delay.")
+bullet("Average and 95th-percentile arrival holding.")
+bullet("Per-runway movement load and number of runway crossings.")
+bullet("Movements pushed past the 22:00 curfew.")
 
 # ===========================================================================
 # 7. REFERENCES
@@ -415,6 +437,25 @@ numbered("Kyushu Regional Development Bureau — Fukuoka Airport "
          "(福岡空港 滑走路増設事業, 事業評価監視委員会). Runway processing "
          "capacity 35 → 38 → 40 movements/hour; annual movement forecasts for "
          "2025/2030/2035.")
+numbered("Fukuoka Airport Function Improvement Committee "
+         "(福岡空港機能向上等検討委員会), 1st meeting 11 Nov 2025; material as "
+         "presented to the Fukuoka City Council, 28 Jan 2026 — FY2035 demand "
+         "22.3万回 (mid) / 24.0万回 (high); 45/hr target; summer 2025 slot requests.")
+numbered("MLIT — 福岡空港の機能向上に係る技術的検討委員会 (technical review "
+         "committee, 2026). mlit.go.jp/koku/koku_tk5_000201.html")
+numbered("Pérez Maroto, M., Serrano-Mira, L., Ayra, E. S., Pérez-Castán, J. A., "
+         "Gómez Arnaldo, C. & Pérez Sanz, L. (2026). Analysis of the Relationship "
+         "Between Runway Occupancy Time (ROT) and Aircraft Separation on Final "
+         "Approach as a Constraint on Runway Capacity Under High-Demand "
+         "Operations. Aerospace, 13(1), 56. doi:10.3390/aerospace13010056")
+numbered("Sekine, K., Kato, F., Kageyama, K. & Itoh, E. (2021). Data-Driven "
+         "Simulation for Evaluating the Impact of Lower Arrival Aircraft "
+         "Separation on Available Airspace and Runway Capacity at Tokyo "
+         "International Airport. Aerospace, 8(6), 165.")
+numbered("FAA Order JO 7110.308D, Simultaneous Dependent Approaches to Closely "
+         "Spaced Parallel Runways (2022).")
+numbered("EUROCONTROL Aircraft Performance Database — Vat, V2, take-off "
+         "distance, MTOW, wing span and RECAT-EU group per type.")
 numbered("Fukuoka Airport PI Report, Steps 1–2 "
          "(福岡空港の総合的な調査 パブリック・インボルブメント) — "
          "representative 32/hr runway processing capacity and peak-hour "

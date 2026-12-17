@@ -33,7 +33,7 @@ python -m pip install -r requirements.txt
 Copy-Item fukuoka_flights.csv ..\fukuoka_flights.csv -Force
 
 # 4. Simulation, then charts and documents (in this order)
-python fukuoka_bluesky_sim.py --all --all-years
+python fukuoka_bluesky_sim.py --all --all-cases
 python make_charts.py
 python src\make_findings_doc.py
 python src\make_presentation_doc.py
@@ -76,14 +76,42 @@ python fukuoka_bluesky_sim.py --scenario S3B_MIXED_CURRENTAPRONRULES # mixed, ap
 python fukuoka_bluesky_sim.py --scenario S4_SEMI_MIXED               # arrivals + overflow *
 python fukuoka_bluesky_sim.py --scenario S5_DEDICATED_MEDIUM         # medium-arrival runway *
 python fukuoka_bluesky_sim.py --bluesky                      # run headless BlueSky
-python fukuoka_bluesky_sim.py --save                         # write results_<scenario>.csv
-python fukuoka_bluesky_sim.py --year 2035                    # growth year: 2026 (default), 2030, 2035
-python fukuoka_bluesky_sim.py --all --all-years              # every scenario, every year + comparison CSVs
+python fukuoka_bluesky_sim.py --save                         # write results_<scenario>_<case>.csv
+python fukuoka_bluesky_sim.py --case FY2035_HIGH             # demand: PRESENT (default), FY2035_MID, FY2035_HIGH
+python fukuoka_bluesky_sim.py --all --all-cases              # every scenario, every demand case + comparison CSVs
+python fukuoka_bluesky_sim.py --saturation                   # max hourly throughput per scenario vs 35/38/40/45
+python fukuoka_bluesky_sim.py --rot-factor 1.25              # ROT sensitivity (+25%)
 ```
+
+### Demand cases
+
+| Case | Movements/yr | Source |
+|------|--------------|--------|
+| PRESENT | ~175,200 (480/day) | December 2026 timetable |
+| FY2035_MID | 223,000 | Fukuoka Airport Function Improvement Committee, secretariat mid forecast (2025) |
+| FY2035_HIGH | 240,000 | same, high forecast |
+
+Extra flights are drawn by stratified sampling (hour × movement × sector) with
+a fixed seed, so runs are reproducible.
+
+### What the model enforces
+
+- Threshold-to-threshold separations, with the leader's runway occupancy time
+  (ROT) as a constraint inside the gap, never added on top of it.
+- Dependence between 16L and 16R (210.6 m apart) for every pair type:
+  1.5 NM arrival diagonal, wake minima behind a Heavy on either runway, a
+  60 s departure–departure interval, and no simultaneous landing and take-off.
+- Runway crossings: a domestic flight on 16R or an international flight on 16L
+  crosses the other runway (40 s block, 60 s extra taxi).
+- Arrival priority: departures fill the gaps in the arrival stream.
+- Per-type data (`icao_type` column): wake class, approach speed, take-off
+  distance and V2 from the EUROCONTROL Aircraft Performance Database; arrival
+  ROT distributions from Pérez Maroto et al. (2026).
 
 ### Output location
 
-Outputs (`.scn` scenario file, and `results_*.csv` with `--save`) are written to
+Outputs (`<scenario>_<case>.scn`, `results_<scenario>_<case>.csv` with `--save`,
+and `comparison_all_scenarios_<case>.csv` with `--all`) are written to
 your base directory, set at the top of `fukuoka_bluesky_sim.py`:
 
 ```python
@@ -119,7 +147,7 @@ python export_flights_csv.py     # needs src/flight_data.py + src/aircraft_types
 |-----------------------------|-----|
 | `export_flights_csv.py`     | the exporter |
 | `src/flight_data.py`        | the transcribed December 2026 timetable (2026/12/01–31, as of 2026/11/26) |
-| `src/aircraft_types.py`     | the fleet-based wake-category classifier |
+| `src/aircraft_types.py`     | the fleet-based aircraft-type and wake-category classifier (writes `icao_type`) |
 
 ---
 
